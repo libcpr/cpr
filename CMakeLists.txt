@@ -8,47 +8,11 @@ if(CPR_BUILD_MODULES AND NOT CMAKE_EXPERIMENTAL_CXX_IMPORT_STD AND NOT CMAKE_CXX
         set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "d0edc3af-4c50-42ea-a356-e2862fe7a444")
     elseif(CMAKE_VERSION VERSION_LESS_EQUAL "4.3.4")
         set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
-    else()
+    elseif(CMAKE_VERSION VERSION_LESS_EQUAL "4.4.5")
         set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "f35a9ac6-8463-4d38-8eec-5d6008153e7d")
     endif()
 endif()
 project(cpr VERSION 1.15.1 LANGUAGES CXX)
-
-math(EXPR cpr_VERSION_NUM "${cpr_VERSION_MAJOR} * 0x10000 + ${cpr_VERSION_MINOR} * 0x100 + ${cpr_VERSION_PATCH}" OUTPUT_FORMAT HEXADECIMAL)
-configure_file("${cpr_SOURCE_DIR}/cmake/cprver.h.in" "${cpr_BINARY_DIR}/cpr_generated_includes/cpr/cprver.h")
-
-# Only change the folder behavior if cpr is not a subproject
-if(${CMAKE_PROJECT_NAME} STREQUAL ${PROJECT_NAME})
-    set_property(GLOBAL PROPERTY USE_FOLDERS ON)
-    set_property(GLOBAL PROPERTY PREDEFINED_TARGETS_FOLDER "CMake")
-    set(EXECUTABLE_OUTPUT_PATH ${CMAKE_BINARY_DIR}/bin)
-    set(LIBRARY_OUTPUT_PATH ${CMAKE_BINARY_DIR}/lib)
-    set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # generate compile_commands.json to be used by other tools (e.g. vs code)
-else()
-    # Check required c++ standard of parent project
-    if(CMAKE_CXX_STANDARD)
-        set(PARENT_CXX_STANDARD ${CMAKE_CXX_STANDARD})
-        message(STATUS "CXX standard of parent project: ${PARENT_CXX_STANDARD}")
-    endif()
-endif()
-
-# Avoid the dll boilerplate code for windows
-set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
-
-if (PARENT_CXX_STANDARD)
-    # Don't set CMAKE_CXX_STANDARD if it is already set by parent project
-    if (PARENT_CXX_STANDARD LESS 17)
-        message(FATAL_ERROR "cpr ${cpr_VERSION} does not support ${PARENT_CXX_STANDARD}. Please use cpr <= 1.9.x")
-    endif()
-else()
-    # Set standard version if not already set by potential parent project
-    set(CMAKE_CXX_STANDARD 17)
-endif()
-
-message(STATUS "CXX standard: ${CMAKE_CXX_STANDARD}")
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-
-set(CPR_LIBRARIES cpr CACHE INTERNAL "")
 
 macro(cpr_option OPTION_NAME OPTION_TEXT OPTION_DEFAULT)
     option(${OPTION_NAME} ${OPTION_TEXT} ${OPTION_DEFAULT})
@@ -89,6 +53,7 @@ cpr_option(CPR_ENABLE_LINTING "Set to ON to enable clang linting." OFF)
 cpr_option(CPR_ENABLE_LINTING_AUTO_FIX "Set to ON to enable clang-tidy automatically applying fixes." OFF)
 cpr_option(CPR_ENABLE_CPPCHECK "Set to ON to enable Cppcheck static analysis. Requires CPR_BUILD_TESTS and CPR_BUILD_TESTS_SSL to be OFF to prevent checking google tests source code." OFF)
 cpr_option(CPR_BUILD_MODULES "Set to ON to build cpr as a C++ module." OFF)
+cpr_option(CPR_BUILD_MODULE_EXAMPLE "Set to ON to build the 'import cpr' module example. Only relevant when CPR_BUILD_MODULES is ON." ${CPR_BUILD_MODULES})
 cpr_option(CPR_BUILD_TESTS "Set to ON to build cpr tests." OFF)
 cpr_option(CPR_BUILD_TESTS_SSL "Set to ON to build cpr ssl tests" ${CPR_BUILD_TESTS})
 cpr_option(CPR_BUILD_TESTS_PROXY "Set to ON to build proxy tests. They fail in case there is no valid proxy server available in proxy_tests.cpp" OFF)
@@ -107,25 +72,6 @@ if(NOT CPR_THREAD_POOL STREQUAL "BUILTIN" AND NOT CPR_THREAD_POOL STREQUAL "BOOS
 endif()
 message(STATUS "  CPR_THREAD_POOL: ${CPR_THREAD_POOL}")
 message(STATUS "=======================================================")
-
-# If we build cpr as C++20 module, we use `import std;`. This block enables it for different CMake versions.
-if(CPR_BUILD_MODULES AND NOT CMAKE_EXPERIMENTAL_CXX_IMPORT_STD AND NOT CMAKE_CXX_MODULE_STD)
-    if(CMAKE_VERSION VERSION_LESS "3.30")
-        message(FATAL_ERROR "CPR_BUILD_MODULES requires CMake 3.30 or newer for `import std` support (found ${CMAKE_VERSION}).")
-    elseif(CMAKE_VERSION VERSION_LESS_EQUAL "3.31.7")
-        set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "0e5b6991-d74f-4b3d-a41c-cf096e0b2508")
-    elseif(CMAKE_VERSION VERSION_LESS_EQUAL "4.2.3")
-        set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "d0edc3af-4c50-42ea-a356-e2862fe7a444")
-    elseif(CMAKE_VERSION VERSION_LESS_EQUAL "4.3.4")
-        set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "451f2fe2-a8a2-47c3-bc32-94786d8fc91b")
-    else()
-        set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "f35a9ac6-8463-4d38-8eec-5d6008153e7d")
-    endif()
-    # Deliberately NOT setting CMAKE_CXX_MODULE_STD here: as a directory-scope variable it
-    # initialises the CXX_MODULE_STD property on *every* target created afterwards, including
-    # FetchContent dependencies (zlib, curl, googletest), which then demand C++ standard library
-    # module metadata they neither use nor ship. `cpr_module` opts in via its own target property.
-endif()
 
 math(EXPR cpr_VERSION_NUM "${cpr_VERSION_MAJOR} * 0x10000 + ${cpr_VERSION_MINOR} * 0x100 + ${cpr_VERSION_PATCH}" OUTPUT_FORMAT HEXADECIMAL)
 configure_file("${cpr_SOURCE_DIR}/cmake/cprver.h.in" "${cpr_BINARY_DIR}/cpr_generated_includes/cpr/cprver.h")
@@ -542,6 +488,9 @@ add_subdirectory(include)
 
 if(CPR_BUILD_MODULES)
     add_subdirectory(modules)
+    if(CPR_BUILD_MODULE_EXAMPLE)
+        add_subdirectory(examples/modules)
+    endif()
 endif()
 
 if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME AND CPR_BUILD_TESTS)

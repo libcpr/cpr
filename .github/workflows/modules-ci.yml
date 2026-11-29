@@ -7,37 +7,28 @@ env:
   CTEST_OUTPUT_ON_FAILURE: 1
 
 jobs:
-  ubuntu-clang-modules:
+  fedora-clang-modules:
     strategy:
       matrix:
         buildType: [Debug, Release]
     runs-on: ubuntu-latest
+    # Fedora ships a recent Clang, libc++ and CMake out of the box, so we do not
+    # have to download and pin specific compiler/CMake versions by hand.
+    container: "fedora:latest"
     steps:
     - name: Update package list
-      run: sudo apt update
+      run: dnf update -y
     - name: Install Dependencies
-      run: |
-        sudo apt install -y git libssl-dev build-essential libcurl4-openssl-dev libpsl-dev meson libunistring-dev ninja-build wget
-        # Install Clang 21+
-        wget https://apt.llvm.org/llvm.sh
-        chmod +x llvm.sh
-        sudo ./llvm.sh 21
-        sudo apt install -y libc++-21-dev libc++abi-21-dev
-      env:
-        DEBIAN_FRONTEND: noninteractive
-    - name: Install CMake
-      run: |
-        wget -O cmake.sh https://github.com/Kitware/CMake/releases/download/v4.2.3/cmake-4.2.3-linux-x86_64.sh
-        sudo sh cmake.sh --prefix=/usr/local --skip-license
-        cmake --version
+      run: dnf install -y clang clang-tools-extra libcxx-devel libcxxabi-devel cmake git make openssl-devel libcurl-devel libpsl-devel libunistring-devel meson ninja-build tar wget
     - name: Checkout
       uses: actions/checkout@v5
     - name: Configure
       run: |
         cmake -S . -B build \
           -DCMAKE_BUILD_TYPE=${{ matrix.buildType }} \
-          -DCMAKE_CXX_COMPILER=clang++-21 \
-          -DCMAKE_C_COMPILER=clang-21 \
+          -DCMAKE_CXX_COMPILER=clang++ \
+          -DCMAKE_C_COMPILER=clang \
+          -DCMAKE_CXX_FLAGS="-stdlib=libc++" \
           -DCPR_BUILD_MODULES=ON \
           -DCPR_BUILD_TESTS=ON \
           -DCPR_BUILD_TESTS_SSL=ON \
@@ -49,18 +40,10 @@ jobs:
     - name: Test
       run: ctest --test-dir build --output-on-failure --repeat until-pass:5
     - name: Verify Module Build
-      run: |
-        # LIBRARY_OUTPUT_PATH places all libraries in build/lib, not build/modules.
-        echo "Searching for module library:"
-        found=$(find build/lib build/modules -type f \( -name 'libcpr_module*.a' -o -name 'libcpr_module*.so*' \) 2>/dev/null || true)
-        if [ -n "$found" ]; then
-          echo "$found"
-          echo "Module library built successfully"
-        else
-          echo "Error: Module library not found"
-          ls -la build/lib build/modules || true
-          exit 1
-        fi
+      # Running the 'import cpr;' example is the real proof that the module was
+      # built and is importable; grepping for a library file on disk is not,
+      # since a module-only target may not emit a conventional archive.
+      run: ./build/bin/cpr_module_example
 
   fedora-gcc-modules:
     runs-on: ubuntu-latest
@@ -69,14 +52,8 @@ jobs:
     - name: Update package list
       run: dnf update -y
     - name: Install Dependencies
-      run: dnf install -y gcc g++ git make openssl-devel libcurl-devel libpsl-devel libunistring-devel meson ninja-build tar wget
-    - name: Install CMake
-      run: |
-        wget -O cmake.tar.gz https://github.com/Kitware/CMake/releases/download/v4.2.3/cmake-4.2.3-linux-x86_64.tar.gz
-        mkdir -p /opt/cmake
-        tar -xzf cmake.tar.gz --strip-components=1 -C /opt/cmake
-        echo /opt/cmake/bin >> "$GITHUB_PATH"
-        /opt/cmake/bin/cmake --version
+      # Fedora ships GCC and CMake recent enough for 'import std' out of the box.
+      run: dnf install -y gcc g++ git make cmake openssl-devel libcurl-devel libpsl-devel libunistring-devel meson ninja-build tar wget
     - name: Checkout
       uses: actions/checkout@v5
     - name: Configure
@@ -94,19 +71,8 @@ jobs:
     - name: Test
       run: ctest --test-dir build --output-on-failure --repeat until-pass:5
     - name: Verify Module Build
-      run: |
-        echo "Searching for module build artifacts:"
-        find build -name "*cpr_module*" -type f || true
-        find build -name "cpr.gcm" -type f || true
-        # GCC stores the compiled module interface (BMI) as cpr.gcm rather than
-        # a traditional archive when all sources are in FILE_SET CXX_MODULES.
-        # Also check build/lib/ in case LIBRARY_OUTPUT_PATH redirected the archive.
-        if find build \( -name "*cpr_module*" -o -name "cpr.gcm" \) -type f | grep -q .; then
-          echo "Module build artifacts found successfully"
-        else
-          echo "Error: No module build artifacts found"
-          exit 1
-        fi
+      # Running the 'import cpr;' example proves the module compiled and imports.
+      run: ./build/bin/cpr_module_example
 
   windows-msvc-modules:
     runs-on: windows-latest
@@ -139,15 +105,8 @@ jobs:
     - name: Test
       run: ctest --test-dir build -C Release --output-on-failure --repeat until-pass:5
     - name: Verify Module Build
-      run: |
-        # LIBRARY_OUTPUT_PATH places all libraries in build/lib, and Ninja is single-config (no Release/ subdir).
-        $found = Get-ChildItem -Path build/lib, build/modules -Recurse -File -Filter "cpr_module*.lib" -ErrorAction SilentlyContinue
-        if (-not $found) {
-          Get-ChildItem -Path build/lib -Force -ErrorAction SilentlyContinue
-          throw "Module library not found"
-        }
-        $found | ForEach-Object { Write-Host $_.FullName }
-        Write-Host "Module library built successfully"
+      # Running the 'import cpr;' example proves the module compiled and imports.
+      run: ./build/bin/cpr_module_example.exe
       shell: pwsh
 
   macos-clang-modules:
@@ -193,15 +152,5 @@ jobs:
     - name: Test
       run: ctest --test-dir build --output-on-failure --repeat until-pass:5
     - name: Verify Module Build
-      run: |
-        # LIBRARY_OUTPUT_PATH places all libraries in build/lib, not build/modules.
-        echo "Searching for module library:"
-        found=$(find build/lib build/modules -type f \( -name 'libcpr_module*.a' -o -name 'libcpr_module*.dylib' \) 2>/dev/null || true)
-        if [ -n "$found" ]; then
-          echo "$found"
-          echo "Module library built successfully"
-        else
-          echo "Error: Module library not found"
-          ls -la build/lib build/modules || true
-          exit 1
-        fi
+      # Running the 'import cpr;' example proves the module compiled and imports.
+      run: ./build/bin/cpr_module_example

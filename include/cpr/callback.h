@@ -9,6 +9,7 @@
  **/
 #ifndef CPR_IMPORT_STD
 #include <atomic>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -16,7 +17,6 @@
 #endif
 
 #include "cprtypes.h"
-#include <cstdint>
 
 namespace cpr {
 

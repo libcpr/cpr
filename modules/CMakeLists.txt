@@ -9,12 +9,28 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
         "-DCMAKE_CXX_COMPILER=$(brew --prefix llvm)/bin/clang++ to CMake.")
 endif()
 
-# GCC gained module scanning support in version 14.
+# Minimum compiler versions for building cpr as a module. The binding constraint
+# is `import std` (the C++23 standard library module used by cpr.cxx), which needs
+# a newer toolchain than plain module scanning:
+#   - GCC 15: first release shipping the libstdc++ 'std' module. GCC 14 can scan
+#     modules but cannot provide `import std`.
+#   - Clang 18: first release with a usable libc++ 'std' module.
+#   - MSVC 19.36 (VS 2022 17.6): first toolset shipping the std module sources.
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
-    CMAKE_CXX_COMPILER_VERSION VERSION_LESS "14")
+    CMAKE_CXX_COMPILER_VERSION VERSION_LESS "15")
     message(FATAL_ERROR
-        "C++20 module scanning requires GCC 14 or later "
+        "Building cpr as a module requires GCC 15 or later for `import std` "
         "(found ${CMAKE_CXX_COMPILER_VERSION}).")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND
+    CMAKE_CXX_COMPILER_VERSION VERSION_LESS "18")
+    message(FATAL_ERROR
+        "Building cpr as a module requires Clang 18 or later for `import std` "
+        "(found ${CMAKE_CXX_COMPILER_VERSION}).")
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND
+    CMAKE_CXX_COMPILER_VERSION VERSION_LESS "19.36")
+    message(FATAL_ERROR
+        "Building cpr as a module requires MSVC 19.36 (VS 2022 17.6) or later "
+        "for `import std` (found ${CMAKE_CXX_COMPILER_VERSION}).")
 endif()
 
 set(CMAKE_CXX_SCAN_FOR_MODULES ON)
@@ -29,7 +45,14 @@ target_sources(cpr_module
 )
 
 target_compile_features(cpr_module PUBLIC cxx_std_23)
-set_target_properties(cpr_module PROPERTIES CXX_MODULE_STD ON)
+set_target_properties(cpr_module PROPERTIES
+    CXX_MODULE_STD ON
+    # In-tree consumers use the alias cpr::module. Without EXPORT_NAME the
+    # installed package would export it as cpr::cpr_module instead. Setting
+    # EXPORT_NAME to 'module' makes the installed target cpr::module too, so
+    # the name is identical whether cpr is used in-tree or via find_package.
+    EXPORT_NAME module
+)
 
 target_include_directories(cpr_module PUBLIC
     $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>

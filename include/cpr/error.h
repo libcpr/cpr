@@ -8,13 +8,13 @@
  * So skip all other imports and declare them in 'cpr.cxx'.
  **/
 #ifndef CPR_IMPORT_STD
+#include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <utility>
 #endif
 
 #include "cpr/cprtypes.h"
-#include <cstdint>
 
 namespace cpr {
 
@@ -185,7 +185,7 @@ EXPORT_CPR class Error {
     static ErrorCode getErrorCodeForCurlError(std::int32_t curl_code);
 };
 
-inline std::string to_string(const ErrorCode& code) {
+EXPORT_CPR inline std::string to_string(const ErrorCode& code) {
     return get_error_code_to_string_mapping().at(code);
 }
 

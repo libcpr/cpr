@@ -8,7 +8,11 @@
 
 
 TEST(VersionTests, StringVersionExists) {
-    EXPECT_FALSE(CPR_VERSION.empty());
+#ifndef CPR_VERSION
+    FAIL() << "CPR_VERSION macro is not defined";
+#endif
+    const std::string version{CPR_VERSION};
+    EXPECT_FALSE(version.empty());
 }
 
 TEST(VersionTests, StringVersionValid) {
@@ -42,6 +46,16 @@ TEST(VersionTests, VersionPartsMatchString) {
 TEST(VersionTests, VersionNumMatchesParts) {
     const uint64_t expected = (static_cast<uint64_t>(CPR_VERSION_MAJOR) << 16) | (static_cast<uint64_t>(CPR_VERSION_MINOR) << 8) | static_cast<uint64_t>(CPR_VERSION_PATCH);
     EXPECT_EQ(CPR_VERSION_NUM, expected);
+}
+
+// The typed cpr::CPR_VERSION* constants are what module consumers use, since the
+// preprocessor macros above are not visible across a module boundary.
+TEST(VersionTests, TypedConstantsMatchMacros) {
+    EXPECT_EQ(std::string{cpr::CPR_VERSION_STRING}, std::string{CPR_VERSION});
+    EXPECT_EQ(static_cast<unsigned>(cpr::CPR_VERSION_MAJOR_NUM), static_cast<unsigned>(CPR_VERSION_MAJOR));
+    EXPECT_EQ(static_cast<unsigned>(cpr::CPR_VERSION_MINOR_NUM), static_cast<unsigned>(CPR_VERSION_MINOR));
+    EXPECT_EQ(static_cast<unsigned>(cpr::CPR_VERSION_PATCH_NUM), static_cast<unsigned>(CPR_VERSION_PATCH));
+    EXPECT_EQ(cpr::CPR_VERSION_HEX, static_cast<uint64_t>(CPR_VERSION_NUM));
 }
 
 #if defined(CPR_ENABLE_SSL)

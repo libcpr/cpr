@@ -8,11 +8,11 @@
  * So skip all other imports and declare them in 'cpr.cxx'.
  **/
 #ifndef CPR_IMPORT_STD
+#include <cstdint>
 #include <string_view>
 #endif
 
 #include "cpr/util.h"
-#include <cstdint>
 
 namespace cpr {
 

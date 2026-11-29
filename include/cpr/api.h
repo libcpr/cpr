@@ -26,7 +26,7 @@ namespace cpr {
 EXPORT_CPR using AsyncResponse = AsyncWrapper<Response>;
 
 /** HTTP methods supported by Request() and RequestAsync(), selected at compile time. */
-enum class HTTPMethod {
+EXPORT_CPR enum class HTTPMethod {
     kGet,
     kPost,
     kPut,
@@ -132,7 +132,7 @@ void setup_multiasync(std::vector<AsyncWrapper<Response, true>>& responses, T&& 
  * @param ts Request options forwarded to the session, such as Url, Header, or Payload.
  * @return The completed response.
  */
-template <HTTPMethod method, typename... Ts>
+EXPORT_CPR template <HTTPMethod method, typename... Ts>
 Response Request(Ts&&... ts) {
     cpr::Session session;
     cpr::priv::set_option(session, std::forward<Ts>(ts)...);
@@ -155,7 +155,7 @@ Response Request(Ts&&... ts) {
  * @param ts Request options, such as Url, Header, or Payload.
  * @return An AsyncResponse whose get() waits for and returns the completed response.
  */
-template <HTTPMethod method, typename... Ts>
+EXPORT_CPR template <HTTPMethod method, typename... Ts>
 AsyncResponse RequestAsync(Ts... ts) {
     return cpr::async([](Ts... ts_inner) { return Request<method>(std::move(ts_inner)...); }, std::move(ts)...);
 }
