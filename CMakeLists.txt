@@ -479,6 +479,11 @@ if(NOT MSVC)
     if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         # Disable C++98 compatibility support in clang: https://github.com/libcpr/cpr/issues/927
         set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-c++98-compat -Wno-c++98-compat-pedantic -Wno-nonportable-system-include-path -Wno-exit-time-destructors -Wno-undef -Wno-global-constructors -Wno-switch-enum -Wno-old-style-cast -Wno-covered-switch-default -Wno-undefined-func-template")
+        if(CPR_BUILD_MODULES)
+            # CMake's generated std-module command triggers these Clang warnings:
+            # libc++ names it `std`, and Clang treats `-c` as unused with --precompile.
+            string(APPEND CMAKE_CXX_FLAGS " -Wno-error=reserved-module-identifier -Wno-error=unused-command-line-argument")
+        endif()
     endif()
 endif()
 
