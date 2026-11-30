@@ -413,6 +413,10 @@ void Session::SetParameters(Parameters&& parameters) {
     parameters_ = std::move(parameters);
 }
 
+void Session::AddUrlParameter(const Parameter& parameter) {
+    parameters_.Add(parameter);
+}
+
 void Session::SetHeader(const Header& header) {
     header_ = header;
 }

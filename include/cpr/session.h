@@ -68,6 +68,8 @@ class Session : public std::enable_shared_from_this<Session> {
     void SetUrl(const Url& url);
     void SetParameters(const Parameters& parameters);
     void SetParameters(Parameters&& parameters);
+    // Append one query parameter, preserving insertion order and duplicate keys.
+    void AddUrlParameter(const Parameter& parameter);
     void SetHeader(const Header& header);
     void UpdateHeader(const Header& header);
     [[nodiscard]] Header& GetHeader();
