@@ -21,6 +21,7 @@
 #include "cpr/connection_pool.h"
 #include "cpr/cookies.h"
 #include "cpr/cprtypes.h"
+#include "cpr/curl_container.h"
 #include "cpr/curlholder.h"
 #include "cpr/http_version.h"
 #include "cpr/interface.h"
