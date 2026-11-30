@@ -452,6 +452,36 @@ TEST(FullRequestUrlTest, MapParametersSetOptionReplacesParametersTest) {
     EXPECT_EQ(url + "?key=first&key=second", session.GetFullRequestUrl());
 }
 
+TEST(FullRequestUrlTest, AddUrlParameterPreservesOrderAndEncoding) {
+    const Url url{server->GetBaseUrl() + "/hello.html"};
+    Session session;
+    session.SetUrl(url);
+    session.SetParameters({{"a", "1"}});
+    session.AddUrlParameter({"b", "2"});
+    session.AddUrlParameter({"a", "3"});
+    session.AddUrlParameter({"a key", "+ &"});
+    session.AddUrlParameter({"flag", ""});
+
+    EXPECT_EQ(url + "?a=1&b=2&a=3&a%20key=%2B%20%26&flag", session.GetFullRequestUrl());
+}
+
+TEST(FullRequestUrlTest, SetParametersReplacesAppendedUrlParameters) {
+    const Url url{server->GetBaseUrl() + "/hello.html"};
+    Session session;
+    session.SetUrl(url);
+    session.AddUrlParameter({"first", "1"});
+    EXPECT_EQ(url + "?first=1", session.GetFullRequestUrl());
+
+    Parameters replacement{{"next", "2"}};
+    replacement.encode = false;
+    session.SetParameters(replacement);
+    session.AddUrlParameter({"escaped", "a%2Bb"});
+    EXPECT_EQ(url + "?next=2&escaped=a%2Bb", session.GetFullRequestUrl());
+
+    session.SetOption(Parameters{});
+    EXPECT_EQ(url.str(), session.GetFullRequestUrl());
+}
+
 TEST(FullRequestUrlTest, GetFullRequestUrlNoParametersTest) {
     Url url{server->GetBaseUrl() + "/hello.html"};
     Session session;

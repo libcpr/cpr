@@ -21,6 +21,7 @@
 #include "cpr/connection_pool.h"
 #include "cpr/cookies.h"
 #include "cpr/cprtypes.h"
+#include "cpr/curl_container.h"
 #include "cpr/curlholder.h"
 #include "cpr/http_version.h"
 #include "cpr/interface.h"
@@ -68,6 +69,8 @@ class Session : public std::enable_shared_from_this<Session> {
     void SetUrl(const Url& url);
     void SetParameters(const Parameters& parameters);
     void SetParameters(Parameters&& parameters);
+    // Append one query parameter, preserving insertion order and duplicate keys.
+    void AddUrlParameter(const Parameter& parameter);
     void SetHeader(const Header& header);
     void UpdateHeader(const Header& header);
     [[nodiscard]] Header& GetHeader();

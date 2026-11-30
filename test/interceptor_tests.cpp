@@ -27,6 +27,14 @@ class HiddenHelloWorldRedirectInterceptor : public Interceptor {
     }
 };
 
+class AppendSignatureInterceptor : public Interceptor {
+  public:
+    Response intercept(Session& session) override {
+        session.AddUrlParameter({"signature", "x+y&z"});
+        return proceed(session);
+    }
+};
+
 class ChangeStatusCodeInterceptor : public Interceptor {
   public:
     Response intercept(Session& session) override {
@@ -151,6 +159,22 @@ TEST(InterceptorTest, HiddenUrlRewriteInterceptorTest) {
     EXPECT_EQ(expected_text, response.text);
     EXPECT_EQ(url, response.url);
     EXPECT_EQ(ErrorCode::OK, response.error.code);
+}
+
+TEST(InterceptorTest, AppendedUrlParameterReachesServer) {
+    Session session;
+    session.SetUrl(Url{server->GetBaseUrl() + "/query_reflect.html"});
+    session.SetParameters({{"a", "1"}, {"a", "2"}});
+    session.AddInterceptor(std::make_shared<AppendSignatureInterceptor>());
+
+    const Response first = session.Get();
+    ASSERT_EQ(200, first.status_code);
+    EXPECT_EQ("a=1&a=2&signature=x%2By%26z", first.text);
+
+    session.SetParameters({{"b", "3"}});
+    const Response second = session.Get();
+    ASSERT_EQ(200, second.status_code);
+    EXPECT_EQ("b=3&signature=x%2By%26z", second.text);
 }
 
 TEST(InterceptorTest, ChangeStatusCodeInterceptorTest) {

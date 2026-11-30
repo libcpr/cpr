@@ -922,6 +922,8 @@ void HttpServer::OnRequest(mg_connection* conn, mg_http_message* msg) {
         OnRequestBasicJson(conn, msg);
     } else if (uri == "/header_reflect.html") {
         OnRequestHeaderReflect(conn, msg);
+    } else if (uri == "/query_reflect.html") {
+        mg_http_reply(conn, 200, "Content-Type: text/plain\r\n", "%.*s", static_cast<int>(msg->query.len), msg->query.buf);
     } else if (uri == "/temporary_redirect.html") {
         OnRequestTempRedirect(conn, msg);
     } else if (uri == "/permanent_redirect.html") {
