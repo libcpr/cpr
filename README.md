@@ -146,6 +146,37 @@ cmake --build . --parallel
 ctest -VV # -VV is optional since it enables verbose output
 ```
 
+#### Using cpr as a C++ module
+cpr can be consumed as a C++ module (`import cpr;`) instead of including headers. This relies on `import std`, so you need CMake of at least version 3.30 and a C++23 toolchain: GCC 15, Clang 18, or MSVC 19.36 (VS 2022 17.6) or newer.
+
+Enable the feature with `CPR_BUILD_MODULES=ON`. When using `FetchContent`:
+```cmake
+include(FetchContent)
+set(CPR_BUILD_MODULES ON)
+FetchContent_Declare(cpr GIT_REPOSITORY https://github.com/libcpr/cpr.git
+                         GIT_TAG 3139b2682f0b1d6af8c7ae48cf400f9d9988deec) # Replace with your desired git commit from: https://github.com/libcpr/cpr/releases
+FetchContent_MakeAvailable(cpr)
+
+add_executable(your_target_name your_target_name.cpp)
+target_compile_features(your_target_name PRIVATE cxx_std_23)
+target_link_libraries(your_target_name PRIVATE cpr::module)
+```
+
+The installed package exports the same target name, so `find_package(cpr REQUIRED)` followed by linking `cpr::module` also works.
+
+Then import it in your code instead of including the headers:
+```cpp
+import cpr;
+
+using cpr::Response;
+using cpr::Url;
+
+int main() {
+    Response r = cpr::Get(Url{"https://api.github.com/repos/libcpr/cpr/contributors"});
+    return r.status_code == 200 ? 0 : 1;
+}
+```
+
 ### Bazel
 `cpr` is available as a module from the [Bazel Central Registry](https://registry.bazel.build/). Please refer to the [module page](https://registry.bazel.build/modules/cpr) on how to use it within your project.
 
@@ -181,6 +212,7 @@ The only explicit requirements are:
 
 * A `C++17` compatible compiler such as Clang or GCC. The minimum required version of GCC is unknown, so if anyone has trouble building this library with a specific version of GCC, do let us know.
 * In case you only have a `C++11` compatible compiler available, all versions below cpr 1.9.x are for you. The 1.10.0 release of cpr switches to `C++17` as a requirement.
+* If you would like to use cpr as a C++ module (`import cpr;`), you need CMake of at lest version 3.30 and a C++23 toolchain, because the module relies on `import std;`. The minimum compilers are GCC 15, Clang 18, or MSVC 19.36 (VS 2022 17.6). Enable `CPR_BUILD_MODULES` to activate the feature. See [Using cpr as a C++ module](#using-cpr-as-a-c-module) below for a usage example.
 * If you would like to perform https requests `OpenSSL` and its development libraries are required.
 * If you do not use the built-in version of [curl](https://github.com/curl/curl) but instead use your systems version, make sure you use a version `>= 7.71.0`. Lower versions are not supported. This means you need Debian `>= 11` or Ubuntu `>= 22.04 LTS`.
 * [`The Meson Build System`](https://mesonbuild.com/) is required build PSL from source ([PSL support for curl](https://everything.curl.dev/build/deps.html#libpsl)). For more information take a look at the `CPR_CURL_USE_LIBPSL` and `CPR_USE_SYSTEM_LIB_PSL` CMake options.

@@ -1,12 +1,20 @@
 #ifndef CPR_TIMEOUT_H
 #define CPR_TIMEOUT_H
 
-#include <chrono>
+#include "cpr/export.h"
+
+/**
+ * If we build cpr as C++20 module, we use 'import std;'.
+ * So skip all other imports and declare them in 'cpr.cxx'.
+ **/
+#ifndef CPR_IMPORT_STD
 #include <cstdint>
+#include <chrono>
+#endif
 
 namespace cpr {
 
-class Timeout {
+EXPORT_CPR class Timeout {
   public:
     // Template constructor to accept any chrono duration type and convert it to milliseconds
     template <typename Rep, typename Period>
@@ -15,8 +23,9 @@ class Timeout {
     Timeout(const std::int32_t& milliseconds) : Timeout{std::chrono::milliseconds(milliseconds)} {}
 
     // No way around since curl uses a long here.
+    [[nodiscard]]
     // NOLINTNEXTLINE(google-runtime-int)
-    [[nodiscard]] long Milliseconds() const;
+    long Milliseconds() const;
 
     std::chrono::milliseconds ms;
 };

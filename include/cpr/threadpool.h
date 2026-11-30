@@ -2,7 +2,13 @@
 #define CPR_THREADPOOL_H
 
 #include "cpr/cprexport.h"
+#include "cpr/export.h"
 
+/**
+ * If we build cpr as C++20 module, we use 'import std;'.
+ * So skip all other imports and declare them in 'cpr.cxx'.
+ **/
+#ifndef CPR_IMPORT_STD
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -11,6 +17,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#endif
 
 // Forward declaration keeps the optional Boost dependency out of cpr's public headers.
 namespace boost::asio {
@@ -41,7 +48,7 @@ namespace cpr {
  * pool.Start();
  * @endcode
  **/
-class ThreadPool {
+EXPORT_CPR class ThreadPool {
   public:
     /** Whether workers may take queued tasks; STOP can still have active workers finishing tasks. */
     enum class State : uint8_t {
@@ -55,6 +62,8 @@ class ThreadPool {
      * Default maximum, initialized to hardware concurrency or one when it is unknown.
      * Set this before constructing pools, without concurrent access to this variable.
      **/
+    // CPR_EXPORT is required: CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS exports functions only,
+    // so DLL consumers need an explicit dllimport to reach this data member.
     CPR_EXPORT static size_t DEFAULT_MAX_THREAD_COUNT;
 
     /**

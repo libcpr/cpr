@@ -1,6 +1,7 @@
 #include "cpr/cpr.h"
 #include <cctype>
 #include <cstddef>
+#include <cstdint>
 #include <curl/curl.h>
 #include <gtest/gtest.h>
 #include <string>
@@ -8,13 +9,15 @@
 
 TEST(VersionTests, StringVersionExists) {
 #ifndef CPR_VERSION
-    EXPECT_TRUE(false);
-#endif // CPR_VERSION
+    FAIL() << "CPR_VERSION macro is not defined";
+#endif
+    const std::string version{CPR_VERSION};
+    EXPECT_FALSE(version.empty());
 }
 
 TEST(VersionTests, StringVersionValid) {
-    EXPECT_TRUE(CPR_VERSION != nullptr);
-    std::string version = CPR_VERSION;
+    const std::string version{CPR_VERSION};
+    ASSERT_FALSE(version.empty());
 
     // Check if the version string is: '\d+\.\d+\.\d+'
     bool digit = true;
@@ -35,28 +38,24 @@ TEST(VersionTests, StringVersionValid) {
     EXPECT_EQ(dotCount, 2);
 }
 
-TEST(VersionTests, VersionMajorExists) {
-#ifndef CPR_VERSION_MAJOR
-    EXPECT_TRUE(false);
-#endif // CPR_VERSION_MAJOR
+TEST(VersionTests, VersionPartsMatchString) {
+    const std::string expected = std::to_string(CPR_VERSION_MAJOR) + "." + std::to_string(CPR_VERSION_MINOR) + "." + std::to_string(CPR_VERSION_PATCH);
+    EXPECT_EQ(std::string{CPR_VERSION}, expected);
 }
 
-TEST(VersionTests, VersionMinorExists) {
-#ifndef CPR_VERSION_MINOR
-    EXPECT_TRUE(false);
-#endif // CPR_VERSION_MINOR
+TEST(VersionTests, VersionNumMatchesParts) {
+    const uint64_t expected = (static_cast<uint64_t>(CPR_VERSION_MAJOR) << 16) | (static_cast<uint64_t>(CPR_VERSION_MINOR) << 8) | static_cast<uint64_t>(CPR_VERSION_PATCH);
+    EXPECT_EQ(CPR_VERSION_NUM, expected);
 }
 
-TEST(VersionTests, VersionPatchExists) {
-#ifndef CPR_VERSION_PATCH
-    EXPECT_TRUE(false);
-#endif // CPR_VERSION_PATCH
-}
-
-TEST(VersionTests, VersionNumExists) {
-#ifndef CPR_VERSION_NUM
-    EXPECT_TRUE(false);
-#endif // CPR_VERSION_NUM
+// The typed cpr::CPR_VERSION* constants are what module consumers use, since the
+// preprocessor macros above are not visible across a module boundary.
+TEST(VersionTests, TypedConstantsMatchMacros) {
+    EXPECT_EQ(std::string{cpr::CPR_VERSION_STRING}, std::string{CPR_VERSION});
+    EXPECT_EQ(static_cast<unsigned>(cpr::CPR_VERSION_MAJOR_NUM), static_cast<unsigned>(CPR_VERSION_MAJOR));
+    EXPECT_EQ(static_cast<unsigned>(cpr::CPR_VERSION_MINOR_NUM), static_cast<unsigned>(CPR_VERSION_MINOR));
+    EXPECT_EQ(static_cast<unsigned>(cpr::CPR_VERSION_PATCH_NUM), static_cast<unsigned>(CPR_VERSION_PATCH));
+    EXPECT_EQ(cpr::CPR_VERSION_HEX, static_cast<uint64_t>(CPR_VERSION_NUM));
 }
 
 #if defined(CPR_ENABLE_SSL)
