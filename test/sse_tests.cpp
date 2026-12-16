@@ -178,6 +178,44 @@ TEST(SSETests, SSEParserIgnoreEmptyDataTest) {
     ASSERT_EQ(events.size(), 0);
 }
 
+TEST(SSETests, SSEParserEmptyDataFieldTest) {
+    ServerSentEventParser parser;
+    std::vector<ServerSentEvent> events;
+
+    std::string sse_data =
+            "data:\n"
+            "\n"
+            "data\n"
+            "\n";
+
+    parser.parse(sse_data, [&events](ServerSentEvent&& event) {
+        events.push_back(std::move(event));
+        return true;
+    });
+
+    ASSERT_EQ(events.size(), 2);
+    EXPECT_EQ(events[0].data, "");
+    EXPECT_EQ(events[1].data, "");
+}
+
+TEST(SSETests, SSEParserLeadingEmptyDataFieldTest) {
+    ServerSentEventParser parser;
+    std::vector<ServerSentEvent> events;
+
+    std::string sse_data =
+            "data\n"
+            "data: Second line\n"
+            "\n";
+
+    parser.parse(sse_data, [&events](ServerSentEvent&& event) {
+        events.push_back(std::move(event));
+        return true;
+    });
+
+    ASSERT_EQ(events.size(), 1);
+    EXPECT_EQ(events[0].data, "\nSecond line");
+}
+
 TEST(SSETests, SSEParserChunkedDataTest) {
     ServerSentEventParser parser;
     std::vector<ServerSentEvent> events;
