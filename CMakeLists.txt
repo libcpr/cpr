@@ -93,37 +93,20 @@ if(${CMAKE_PROJECT_NAME} STREQUAL ${PROJECT_NAME})
     set(EXECUTABLE_OUTPUT_PATH ${CMAKE_BINARY_DIR}/bin)
     set(LIBRARY_OUTPUT_PATH ${CMAKE_BINARY_DIR}/lib)
     set(CMAKE_EXPORT_COMPILE_COMMANDS ON) # generate compile_commands.json to be used by other tools (e.g. vs code)
-else()
-    # Check required c++ standard of parent project
-    if(CMAKE_CXX_STANDARD)
-        set(PARENT_CXX_STANDARD ${CMAKE_CXX_STANDARD})
-        message(STATUS "CXX standard of parent project: ${PARENT_CXX_STANDARD}")
-    endif()
 endif()
 
 # Avoid the dll boilerplate code for windows
 set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
-if(PARENT_CXX_STANDARD)
-    # Don't set CMAKE_CXX_STANDARD if it is already set by parent project
-    if(PARENT_CXX_STANDARD LESS 17)
-        message(FATAL_ERROR "cpr ${cpr_VERSION} does not support ${PARENT_CXX_STANDARD}. Please use cpr <= 1.9.x")
-    endif()
-    # `import std;` requires C++23, so we cannot honour a lower standard from the parent project here.
-    if(CPR_BUILD_MODULES AND PARENT_CXX_STANDARD LESS 23)
-        message(FATAL_ERROR "CPR_BUILD_MODULES requires C++23 or newer, but the parent project requests C++${PARENT_CXX_STANDARD}.")
-    endif()
-else()
-    # Set standard version if not already set by potential parent project.
-    # `import std;` requires C++23, so raise the default for module builds without
-    # downgrading an explicitly requested higher standard.
+if(NOT CMAKE_CXX_STANDARD)
     if(CPR_BUILD_MODULES)
-        if(NOT CMAKE_CXX_STANDARD OR CMAKE_CXX_STANDARD LESS 23)
-            set(CMAKE_CXX_STANDARD 23)
-        endif()
+        # `import std;` requires C++23.
+        set(CMAKE_CXX_STANDARD 23)
     else()
         set(CMAKE_CXX_STANDARD 17)
     endif()
+elseif(CMAKE_CXX_STANDARD STREQUAL "98" OR CMAKE_CXX_STANDARD LESS 17)
+    message(FATAL_ERROR "cpr ${cpr_VERSION} does not support ${CMAKE_CXX_STANDARD}. Please use cpr <= 1.9.x")
 endif()
 
 message(STATUS "CXX standard: ${CMAKE_CXX_STANDARD}")
