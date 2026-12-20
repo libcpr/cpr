@@ -149,12 +149,16 @@ ctest -VV # -VV is optional since it enables verbose output
 #### Using cpr as a C++ module
 cpr can be consumed as a C++ module (`import cpr;`) instead of including headers. This relies on `import std`, so you need CMake of at least version 3.30 and a C++23 toolchain: GCC 15, Clang 18, or MSVC 19.36 (VS 2022 17.6) or newer.
 
-Enable the feature with `CPR_BUILD_MODULES=ON`. When using `FetchContent`:
+When using `FetchContent`, pin a cpr revision that includes module support (>= cpr 1.16.0).
+
 ```cmake
+cmake_minimum_required(VERSION 3.30)
+project(cpr_module_consumer LANGUAGES CXX)
+
 include(FetchContent)
 set(CPR_BUILD_MODULES ON)
 FetchContent_Declare(cpr GIT_REPOSITORY https://github.com/libcpr/cpr.git
-                         GIT_TAG 3139b2682f0b1d6af8c7ae48cf400f9d9988deec) # Replace with your desired git commit from: https://github.com/libcpr/cpr/releases
+                         GIT_TAG 1.16.0)
 FetchContent_MakeAvailable(cpr)
 
 add_executable(your_target_name your_target_name.cpp)
@@ -162,9 +166,12 @@ target_compile_features(your_target_name PRIVATE cxx_std_23)
 target_link_libraries(your_target_name PRIVATE cpr::module)
 ```
 
-The installed package exports the same target name, so `find_package(cpr REQUIRED)` followed by linking `cpr::module` also works.
+To use `find_package`, [build and install cpr](#find_package) with Ninja and both `CPR_BUILD_MODULES=ON` and `CPR_USE_SYSTEM_CURL=ON`.
+In the consumer's `CMakeLists.txt`, replace the block from `include(FetchContent)` through `FetchContent_MakeAvailable(cpr)` with `find_package(cpr REQUIRED)`.
+If you installed cpr to a custom prefix, pass it in `CMAKE_PREFIX_PATH` when configuring the consumer.
 
-Then import it in your code instead of including the headers:
+Save the following as `your_target_name.cpp`.
+
 ```cpp
 import cpr;
 
@@ -175,6 +182,15 @@ int main() {
     Response r = cpr::Get(Url{"https://api.github.com/repos/libcpr/cpr/contributors"});
     return r.status_code == 200 ? 0 : 1;
 }
+```
+
+For either setup, configure the consumer with Ninja. On CMake versions that gate `import std`, set `CMAKE_EXPERIMENTAL_CXX_IMPORT_STD` on the first configure so it is available before the consumer's `project()` enables C++.
+Use the UUID from `Help/dev/experimental.rst` in the source for your CMake version. The command below uses the [CMake 4.3 UUID](https://github.com/Kitware/CMake/blob/v4.3.0/Help/dev/experimental.rst). CMake 4.5 and newer can omit the option.
+
+```sh
+cmake -S . -B build -G Ninja \
+  -DCMAKE_EXPERIMENTAL_CXX_IMPORT_STD=451f2fe2-a8a2-47c3-bc32-94786d8fc91b
+cmake --build build --parallel
 ```
 
 ### Bazel
