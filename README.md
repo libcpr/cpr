@@ -163,6 +163,7 @@ FetchContent_MakeAvailable(cpr)
 
 add_executable(your_target_name your_target_name.cpp)
 target_compile_features(your_target_name PRIVATE cxx_std_23)
+set_property(TARGET your_target_name PROPERTY CXX_MODULE_STD ON)
 target_link_libraries(your_target_name PRIVATE cpr::module)
 ```
 
