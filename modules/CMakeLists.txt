@@ -64,10 +64,14 @@ target_link_libraries(cpr_module PUBLIC cpr::cpr)
 # Installation
 if(CPR_ENABLE_INSTALL)
     install(TARGETS cpr_module
-        EXPORT ${PROJECT_NAME}Targets
+        EXPORT cprModuleTargets
         LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
         ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
         FILE_SET CXX_MODULES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/module
+    )
+    install(EXPORT cprModuleTargets
+        NAMESPACE cpr::
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cpr
     )
 endif()

@@ -18,5 +18,8 @@ find_dependency(CURL REQUIRED)
 find_dependency(OpenSSL REQUIRED)
 
 include(${CMAKE_CURRENT_LIST_DIR}/cprTargets.cmake)
+if("@CPR_BUILD_MODULES@" AND CMAKE_VERSION VERSION_GREATER_EQUAL "3.30")
+    include(${CMAKE_CURRENT_LIST_DIR}/cprModuleTargets.cmake)
+endif()
 
 check_required_components(cpr)
