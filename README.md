@@ -184,6 +184,9 @@ int main() {
 }
 ```
 
+To use `cpr::fs::path`, also make the filesystem declarations visible with `import std;`.
+If cpr was built with `CPR_USE_BOOST_FILESYSTEM`, define `BOOST_FILESYSTEM_VERSION` as `4` and include `<boost/filesystem.hpp>` before `import cpr;`.
+
 For either setup, configure the consumer with Ninja. On CMake versions that gate `import std`, set `CMAKE_EXPERIMENTAL_CXX_IMPORT_STD` on the first configure so it is available before the consumer's `project()` enables C++.
 Use the UUID from `Help/dev/experimental.rst` in the source for your CMake version. The command below uses the [CMake 4.3 UUID](https://github.com/Kitware/CMake/blob/v4.3.0/Help/dev/experimental.rst). CMake 4.5 and newer can omit the option.
 

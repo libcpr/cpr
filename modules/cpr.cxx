@@ -26,6 +26,8 @@ module;
 #ifdef CPR_USE_BOOST_FILESYSTEM
 #define BOOST_FILESYSTEM_VERSION 4
 #include <boost/filesystem.hpp>
+#elif !__has_include(<filesystem>) && __has_include("experimental/filesystem")
+#include <experimental/filesystem>
 #endif
 
 export module cpr;
