@@ -6,7 +6,7 @@ if(DEFINED ENV{CPR_BUILD_MODULES})
     set(CPR_BUILD_MODULES $ENV{CPR_BUILD_MODULES})
 endif()
 
-if(CPR_BUILD_MODULES AND NOT CMAKE_EXPERIMENTAL_CXX_IMPORT_STD AND NOT CMAKE_CXX_MODULE_STD)
+if(CPR_BUILD_MODULES AND NOT CMAKE_EXPERIMENTAL_CXX_IMPORT_STD)
     # CMake documents the UUID for each release in Help/dev/experimental.rst.
     if(CMAKE_VERSION VERSION_LESS "3.30")
         message(FATAL_ERROR "CPR_BUILD_MODULES requires CMake 3.30 or newer for `import std` support (found ${CMAKE_VERSION}).")
