@@ -1,4 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
+
+# Resolve this option before project() enables C++ and checks for import std support.
+option(CPR_BUILD_MODULES "Set to ON to build cpr as a C++ module." OFF)
+if(DEFINED ENV{CPR_BUILD_MODULES})
+    set(CPR_BUILD_MODULES $ENV{CPR_BUILD_MODULES})
+endif()
+
 if(CPR_BUILD_MODULES AND NOT CMAKE_EXPERIMENTAL_CXX_IMPORT_STD AND NOT CMAKE_CXX_MODULE_STD)
     # CMake documents the UUID for each release in Help/dev/experimental.rst.
     if(CMAKE_VERSION VERSION_LESS "3.30")
@@ -15,6 +22,7 @@ if(CPR_BUILD_MODULES AND NOT CMAKE_EXPERIMENTAL_CXX_IMPORT_STD AND NOT CMAKE_CXX
         set(CMAKE_EXPERIMENTAL_CXX_IMPORT_STD "f35a9ac6-8463-4d38-8eec-5d6008153e7d")
     endif()
 endif()
+
 project(cpr VERSION 1.15.1 LANGUAGES CXX)
 
 macro(cpr_option OPTION_NAME OPTION_TEXT OPTION_DEFAULT)
@@ -55,7 +63,6 @@ cpr_option(CPR_FORCE_WOLFSSL_BACKEND "Force to use the WolfSSL backend. If CPR_F
 cpr_option(CPR_ENABLE_LINTING "Set to ON to enable clang linting." OFF)
 cpr_option(CPR_ENABLE_LINTING_AUTO_FIX "Set to ON to enable clang-tidy automatically applying fixes." OFF)
 cpr_option(CPR_ENABLE_CPPCHECK "Set to ON to enable Cppcheck static analysis. Requires CPR_BUILD_TESTS and CPR_BUILD_TESTS_SSL to be OFF to prevent checking google tests source code." OFF)
-cpr_option(CPR_BUILD_MODULES "Set to ON to build cpr as a C++ module." OFF)
 cpr_option(CPR_BUILD_MODULE_EXAMPLE "Set to ON to build the 'import cpr' module example. Only relevant when CPR_BUILD_MODULES is ON." ${CPR_BUILD_MODULES})
 cpr_option(CPR_BUILD_TESTS "Set to ON to build cpr tests." OFF)
 cpr_option(CPR_BUILD_TESTS_SSL "Set to ON to build cpr ssl tests" ${CPR_BUILD_TESTS})
@@ -495,6 +502,7 @@ add_subdirectory(cpr)
 add_subdirectory(include)
 
 if(CPR_BUILD_MODULES)
+    add_definitions(-DCPR_BUILD_MODULES)
     add_subdirectory(modules)
     if(CPR_BUILD_MODULE_EXAMPLE)
         add_subdirectory(examples/modules)
