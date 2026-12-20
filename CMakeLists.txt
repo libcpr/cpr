@@ -284,7 +284,7 @@ else()
             set(CURL_CA_PATH "/system/etc/security/cacerts" CACHE INTERNAL "")
         elseif(CPR_SKIP_CA_BUNDLE_SEARCH)
             set(CURL_CA_PATH "none" CACHE INTERNAL "")
-        else()
+        elseif(NOT DEFINED CURL_CA_PATH)
             set(CURL_CA_PATH "auto" CACHE INTERNAL "")
         endif()
 
