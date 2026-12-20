@@ -316,7 +316,7 @@ jobs:
         build-type: Release
         run-test: true
         ctest-options: ${{ env.CTEST_OPTIONS }}
-  
+
   macos-clang-ssl:
     strategy:
       matrix:

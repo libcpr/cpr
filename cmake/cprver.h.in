@@ -1,20 +1,35 @@
 #ifndef CPR_CPRVER_H
 #define CPR_CPRVER_H
 
-/**
- * CPR version as a string.
- **/
-#define CPR_VERSION "${cpr_VERSION}"
+#include "cpr/export.h"
 
 /**
- * CPR version split up into parts.
+ * If we build cpr as C++20 module, we use 'import std;'.
+ * So skip all other imports and declare them in 'cpr.cxx'.
  **/
+#ifndef CPR_IMPORT_STD
+#include <cstdint>
+#include <string_view>
+#endif
+
+/**
+ * Preprocessor version macros.
+ *
+ * These are kept as macros (in addition to the typed constants below) so existing
+ * user code that relies on the preprocessor keeps working, e.g.:
+ *   #if CPR_VERSION_NUM >= 0x010A00
+ *   #ifdef CPR_VERSION
+ * Removing them would make such checks silently evaluate to false instead of
+ * producing a compile error. Module consumers that want typed values should use
+ * the cpr::CPR_VERSION* constants defined further down.
+ **/
+#define CPR_VERSION "${cpr_VERSION}"
 #define CPR_VERSION_MAJOR ${cpr_VERSION_MAJOR}
 #define CPR_VERSION_MINOR ${cpr_VERSION_MINOR}
 #define CPR_VERSION_PATCH ${cpr_VERSION_PATCH}
 
 /**
- * CPR version as a single hex digit.
+ * CPR version as a single hex number.
  * it can be split up into three parts:
  * 0xAABBCC
  * AA: The current CPR major version number in a hex format.
@@ -26,5 +41,20 @@
  * '0xA13722' -> A1.37.22 -> CPR_VERSION: 161.55.34
  **/
 #define CPR_VERSION_NUM ${cpr_VERSION_NUM}
+
+namespace cpr {
+
+/**
+ * Typed equivalents of the version macros above, usable from code that imports
+ * cpr as a C++20 module (where preprocessor macros are not visible) or that
+ * prefers typed constants over macros.
+ **/
+EXPORT_CPR inline constexpr std::string_view CPR_VERSION_STRING{"${cpr_VERSION}"};
+EXPORT_CPR inline constexpr std::uint8_t CPR_VERSION_MAJOR_NUM{${cpr_VERSION_MAJOR}};
+EXPORT_CPR inline constexpr std::uint8_t CPR_VERSION_MINOR_NUM{${cpr_VERSION_MINOR}};
+EXPORT_CPR inline constexpr std::uint8_t CPR_VERSION_PATCH_NUM{${cpr_VERSION_PATCH}};
+EXPORT_CPR inline constexpr std::uint64_t CPR_VERSION_HEX{${cpr_VERSION_NUM}};
+
+} // namespace cpr
 
 #endif

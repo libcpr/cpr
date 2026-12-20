@@ -146,6 +146,57 @@ cmake --build . --parallel
 ctest -VV # -VV is optional since it enables verbose output
 ```
 
+#### Using cpr as a C++ module
+cpr can be consumed as a C++ module (`import cpr;`) instead of including headers. This relies on `import std`, so you need CMake of at least version 3.30 and a C++23 toolchain: GCC 15, Clang 18, or MSVC 19.36 (VS 2022 17.6) or newer.
+
+When using `FetchContent`, pin a cpr revision that includes module support (>= cpr 1.16.0).
+
+```cmake
+cmake_minimum_required(VERSION 3.30)
+project(cpr_module_consumer LANGUAGES CXX)
+
+include(FetchContent)
+set(CPR_BUILD_MODULES ON)
+FetchContent_Declare(cpr GIT_REPOSITORY https://github.com/libcpr/cpr.git
+                         GIT_TAG 1.16.0)
+FetchContent_MakeAvailable(cpr)
+
+add_executable(your_target_name your_target_name.cpp)
+target_compile_features(your_target_name PRIVATE cxx_std_23)
+set_property(TARGET your_target_name PROPERTY CXX_MODULE_STD ON)
+target_link_libraries(your_target_name PRIVATE cpr::module)
+```
+
+To use `find_package`, [build and install cpr](#find_package) with Ninja and both `CPR_BUILD_MODULES=ON` and `CPR_USE_SYSTEM_CURL=ON`.
+In the consumer's `CMakeLists.txt`, replace the block from `include(FetchContent)` through `FetchContent_MakeAvailable(cpr)` with `find_package(cpr REQUIRED)`.
+If you installed cpr to a custom prefix, pass it in `CMAKE_PREFIX_PATH` when configuring the consumer.
+
+Save the following as `your_target_name.cpp`.
+
+```cpp
+import cpr;
+
+using cpr::Response;
+using cpr::Url;
+
+int main() {
+    Response r = cpr::Get(Url{"https://api.github.com/repos/libcpr/cpr/contributors"});
+    return r.status_code == 200 ? 0 : 1;
+}
+```
+
+To use `cpr::fs::path`, also make the filesystem declarations visible with `import std;`.
+If cpr was built with `CPR_USE_BOOST_FILESYSTEM`, define `BOOST_FILESYSTEM_VERSION` as `4` and include `<boost/filesystem.hpp>` before `import cpr;`.
+
+For either setup, configure the consumer with Ninja. On CMake versions that gate `import std`, set `CMAKE_EXPERIMENTAL_CXX_IMPORT_STD` on the first configure so it is available before the consumer's `project()` enables C++.
+Use the UUID from `Help/dev/experimental.rst` in the source for your CMake version. The command below uses the [CMake 4.3 UUID](https://github.com/Kitware/CMake/blob/v4.3.0/Help/dev/experimental.rst). CMake 4.5 and newer can omit the option.
+
+```sh
+cmake -S . -B build -G Ninja \
+  -DCMAKE_EXPERIMENTAL_CXX_IMPORT_STD=451f2fe2-a8a2-47c3-bc32-94786d8fc91b
+cmake --build build --parallel
+```
+
 ### Bazel
 `cpr` is available as a module from the [Bazel Central Registry](https://registry.bazel.build/). Please refer to the [module page](https://registry.bazel.build/modules/cpr) on how to use it within your project.
 
@@ -181,6 +232,7 @@ The only explicit requirements are:
 
 * A `C++17` compatible compiler such as Clang or GCC. The minimum required version of GCC is unknown, so if anyone has trouble building this library with a specific version of GCC, do let us know.
 * In case you only have a `C++11` compatible compiler available, all versions below cpr 1.9.x are for you. The 1.10.0 release of cpr switches to `C++17` as a requirement.
+* If you would like to use cpr as a C++ module (`import cpr;`), you need CMake of at lest version 3.30 and a C++23 toolchain, because the module relies on `import std;`. The minimum compilers are GCC 15, Clang 18, or MSVC 19.36 (VS 2022 17.6). Enable `CPR_BUILD_MODULES` to activate the feature. See [Using cpr as a C++ module](#using-cpr-as-a-c-module) below for a usage example.
 * If you would like to perform https requests `OpenSSL` and its development libraries are required.
 * If you do not use the built-in version of [curl](https://github.com/curl/curl) but instead use your systems version, make sure you use a version `>= 7.71.0`. Lower versions are not supported. This means you need Debian `>= 11` or Ubuntu `>= 22.04 LTS`.
 * [`The Meson Build System`](https://mesonbuild.com/) is required build PSL from source ([PSL support for curl](https://everything.curl.dev/build/deps.html#libpsl)). For more information take a look at the `CPR_CURL_USE_LIBPSL` and `CPR_USE_SYSTEM_LIB_PSL` CMake options.
