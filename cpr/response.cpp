@@ -22,8 +22,10 @@ Response::Response(std::shared_ptr<CurlHolder> curl, std::string&& p_text, std::
     curl_easy_getinfo(curl_->handle, CURLINFO_RESPONSE_CODE, &status_code);
     curl_easy_getinfo(curl_->handle, CURLINFO_TOTAL_TIME, &elapsed);
     const char* url_string{nullptr};
-    curl_easy_getinfo(curl_->handle, CURLINFO_EFFECTIVE_URL, &url_string);
-    url = Url(url_string);
+    // Since curl 8.24.0 this fails and sets url_string to NULL if the URL can not be parsed.
+    if (curl_easy_getinfo(curl_->handle, CURLINFO_EFFECTIVE_URL, &url_string) == CURLE_OK && url_string) {
+        url = Url(url_string);
+    }
 #if LIBCURL_VERSION_NUM >= 0x073700 // 7.55.0
     curl_easy_getinfo(curl_->handle, CURLINFO_SIZE_DOWNLOAD_T, &downloaded_bytes);
     curl_easy_getinfo(curl_->handle, CURLINFO_SIZE_UPLOAD_T, &uploaded_bytes);
