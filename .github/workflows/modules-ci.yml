@@ -21,7 +21,7 @@ jobs:
     - name: Install Dependencies
       run: dnf install -y clang clang-tools-extra libcxx-devel libcxxabi-devel cmake git make openssl-devel libcurl-devel libpsl-devel libunistring-devel meson ninja-build tar wget
     - name: Checkout
-      uses: actions/checkout@v5
+      uses: actions/checkout@v7
     - name: Configure
       run: |
         cmake -S . -B build \
@@ -55,7 +55,7 @@ jobs:
       # Fedora ships GCC and CMake recent enough for 'import std' out of the box.
       run: dnf install -y gcc g++ git make cmake openssl-devel libcurl-devel libpsl-devel libunistring-devel meson ninja-build tar wget
     - name: Checkout
-      uses: actions/checkout@v5
+      uses: actions/checkout@v7
     - name: Configure
       run: |
         cmake -S . -B build \
@@ -83,7 +83,7 @@ jobs:
     - name: Setup MSVC environment
       uses: ilammy/msvc-dev-cmd@v1
     - name: Checkout
-      uses: actions/checkout@v5
+      uses: actions/checkout@v7
     - name: Install dependencies via vcpkg
       run: |
         vcpkg install curl zlib openssl --triplet x64-windows
@@ -120,7 +120,7 @@ jobs:
         brew install cmake llvm libpsl ninja
         echo "$(brew --prefix cmake)/bin" >> "$GITHUB_PATH"
     - name: Checkout
-      uses: actions/checkout@v5
+      uses: actions/checkout@v7
     - name: Configure
       run: |
         # Homebrew's clang links the macOS system libc++ by default, and CMake's
