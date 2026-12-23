@@ -1116,7 +1116,7 @@ void Session::prepareBodyPayloadOrMultipart() const {
                     curl_mime_filename(mimePart, part.value.c_str());
                 } else {
                     curl_mime_name(mimePart, part.name.c_str());
-                    curl_mime_data(mimePart, part.value.c_str(), CURL_ZERO_TERMINATED);
+                    curl_mime_data(mimePart, part.value.data(), part.value.size());
                 }
             }
         }
