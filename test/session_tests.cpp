@@ -1218,6 +1218,35 @@ TEST(DifferentMethodTests, MultipleDeleteHeadPutGetPostTest) {
     }
 }
 
+TEST(DifferentMethodTests, GetWithMultipartTest) {
+    Session session;
+    session.SetMultipart(Multipart{{"x", "5"}});
+
+    session.SetUrl(Url{server->GetBaseUrl() + "/form_post.html"});
+    EXPECT_EQ(201, session.Post().status_code);
+
+    // The endpoint answers with 405 for everything except a GET request with a body
+    session.SetUrl(Url{server->GetBaseUrl() + "/body_get.html"});
+    EXPECT_EQ(200, session.Get().status_code);
+}
+
+TEST(DifferentMethodTests, HeadWithMultipartTest) {
+    Session session;
+    session.SetUrl(Url{server->GetBaseUrl() + "/hello.html"});
+    session.SetMultipart(Multipart{{"x", "5"}});
+    std::string request;
+    session.SetDebugCallback(DebugCallback{[&request](DebugCallback::InfoType type, std::string_view data, intptr_t /*userdata*/) {
+        if (type == DebugCallback::InfoType::HEADER_OUT) {
+            request += data;
+        }
+    }});
+
+    const Response response = session.Head();
+    EXPECT_EQ(200, response.status_code);
+    EXPECT_EQ(std::string{}, response.text);
+    EXPECT_EQ(0, request.find("HEAD /hello.html ")) << request;
+}
+
 TEST(CurlHolderManipulateTests, CustomOptionTest) {
     Url url{server->GetBaseUrl() + "/header_reflect.html"};
     Session session;

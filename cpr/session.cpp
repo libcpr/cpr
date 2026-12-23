@@ -913,7 +913,7 @@ void Session::PrepareDelete() {
 void Session::PrepareGet() {
     // In case there is a body or payload for this request, we create a custom GET-Request since a
     // GET-Request with body is based on the HTTP RFC **not** a leagal request.
-    if (hasBodyOrPayload()) {
+    if (hasBodyOrPayload() || std::holds_alternative<cpr::Multipart>(content_)) {
         curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 0L);
         curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, "GET");
     } else {
@@ -925,9 +925,10 @@ void Session::PrepareGet() {
 }
 
 void Session::PrepareHead() {
-    curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1L);
     curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, nullptr);
     prepareCommon();
+    // Has to be set last, since setting multipart content turns it off again.
+    curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1L);
 }
 
 void Session::PrepareOptions() {
