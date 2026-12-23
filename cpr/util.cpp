@@ -97,6 +97,9 @@ Header parseHeader(const std::string& headers, std::string* status_line, std::st
                     if (pos2 != std::string::npos) {
                         line.erase(0, pos2 + 1);
                         *reason = line;
+                    } else {
+                        // Do not keep the reason of a previous response, e.g. the one of a redirect.
+                        reason->clear();
                     }
                 }
             }

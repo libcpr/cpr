@@ -155,6 +155,22 @@ TEST(UtilParseHeaderTests, NoReasonTest) {
     EXPECT_EQ(std::string{"application/json"}, header["Content-Type"]);
 }
 
+TEST(UtilParseHeaderTests, NoReasonAfterRedirectTest) {
+    std::string header_string{
+            "HTTP/1.1 301 Moved Permanently\r\n"
+            "Location: https://example.com/\r\n"
+            "\r\n"
+            "HTTP/2 200 \r\n"
+            "Server: nginx\r\n"
+            "\r\n"};
+    std::string status_line;
+    std::string reason;
+    Header header = util::parseHeader(header_string, &status_line, &reason);
+    EXPECT_EQ(std::string{"HTTP/2 200"}, status_line);
+    EXPECT_EQ(std::string{""}, reason);
+    EXPECT_EQ(std::string{"nginx"}, header["Server"]);
+}
+
 TEST(UtilUrlEncodeTests, UnicodeEncoderTest) {
     std::string input = "一二三";
     std::string result{util::urlEncode(input)};
