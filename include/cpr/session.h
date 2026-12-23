@@ -265,6 +265,8 @@ EXPORT_CPR class Session : public std::enable_shared_from_this<Session> {
 
 
     bool chunkedTransferEncoding_{false};
+    // True in case the last prepared request is a download
+    bool isDownload_{false};
     Content content_{std::monostate{}};
     std::shared_ptr<CurlHolder> curl_;
     Url url_;
@@ -283,6 +285,7 @@ EXPORT_CPR class Session : public std::enable_shared_from_this<Session> {
         ReadCallback readcb_;
         HeaderCallback headercb_;
         WriteCallback writecb_;
+        WriteCallback downloadcb_;
         ProgressCallback progresscb_;
         DebugCallback debugcb_;
         CancellationCallback cancellationcb_;
