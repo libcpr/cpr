@@ -183,6 +183,24 @@ TEST(UtilUrlDecodeTests, AsciiDecoderTest) {
     EXPECT_EQ(result, expected);
 }
 
+TEST(UtilUrlEncodeTests, EmptyViewTest) {
+    const std::string_view input{"Hello World!"};
+    EXPECT_TRUE(util::urlEncode(input.substr(0, 0)).empty());
+    EXPECT_TRUE(util::urlEncode(std::string_view{}).empty());
+}
+
+TEST(UtilUrlDecodeTests, EmptyViewTest) {
+    const std::string_view input{"Hello%20World%21"};
+    EXPECT_TRUE(util::urlDecode(input.substr(0, 0)).empty());
+    EXPECT_TRUE(util::urlDecode(std::string_view{}).empty());
+}
+
+TEST(UtilUrlDecodeTests, NullByteTest) {
+    const std::string result{util::urlDecode("a%00b")};
+    const std::string expected{"a\0b", 3};
+    EXPECT_EQ(result, expected);
+}
+
 TEST(UtilIsTrueTests, TrueTest) {
     {
         std::string input = "TRUE";

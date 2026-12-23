@@ -1,6 +1,7 @@
 #include "cpr/curlholder.h"
 #include "cpr/secure_string.h"
 #include <cassert>
+#include <cstddef>
 #include <curl/curl.h>
 #include <curl/easy.h>
 #include <string_view>
@@ -61,6 +62,10 @@ CurlHolder& CurlHolder::operator=(CurlHolder&& old) noexcept {
 
 util::SecureString CurlHolder::urlEncode(std::string_view s) const {
     assert(handle);
+    // libcurl determines the length via strlen() in case it is 0, which would read past the end of the view.
+    if (s.empty()) {
+        return "";
+    }
     char* output = curl_easy_escape(handle, s.data(), static_cast<int>(s.length()));
     if (output) {
         util::SecureString result = output;
@@ -72,9 +77,15 @@ util::SecureString CurlHolder::urlEncode(std::string_view s) const {
 
 util::SecureString CurlHolder::urlDecode(std::string_view s) const {
     assert(handle);
-    char* output = curl_easy_unescape(handle, s.data(), static_cast<int>(s.length()), nullptr);
+    // libcurl determines the length via strlen() in case it is 0, which would read past the end of the view.
+    if (s.empty()) {
+        return "";
+    }
+    int output_length = 0;
+    char* output = curl_easy_unescape(handle, s.data(), static_cast<int>(s.length()), &output_length);
     if (output) {
-        util::SecureString result = output;
+        // Use the length, since the decoded string can contain null bytes.
+        util::SecureString result(output, static_cast<size_t>(output_length));
         curl_free(output);
         return result;
     }
