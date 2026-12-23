@@ -30,6 +30,17 @@ TEST(UtilParseCookiesTests, BasicParseTest) {
     delete raw_cookies;
 }
 
+TEST(UtilParseCookiesTests, HttpOnlyTest) {
+    curl_slist raw_cookie{(char*) "#HttpOnly_.example.com\tTRUE\t/\tTRUE\t0\tsession\tabc", nullptr};
+    Cookies cookies = util::parseCookies(&raw_cookie);
+    ASSERT_EQ(1, std::distance(cookies.begin(), cookies.end()));
+    EXPECT_EQ(".example.com", cookies[0].GetDomain());
+    EXPECT_TRUE(cookies[0].IsIncludingSubdomains());
+    EXPECT_TRUE(cookies[0].IsHttpsOnly());
+    EXPECT_EQ("session", cookies[0].GetName());
+    EXPECT_EQ("abc", cookies[0].GetValue());
+}
+
 TEST(UtilParseHeaderTests, BasicParseTest) {
     std::string header_string{
             "HTTP/1.1 200 OK\r\n"
