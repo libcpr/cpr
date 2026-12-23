@@ -783,10 +783,12 @@ void Session::SetAcceptEncoding(AcceptEncoding&& accept_encoding) {
 
 cpr_off_t Session::GetDownloadFileLength() {
     cpr_off_t downloadFileLength = -1;
-    curl_easy_setopt(curl_->handle, CURLOPT_URL, url_.c_str());
+    prepareHeader();
+    curl_easy_setopt(curl_->handle, CURLOPT_URL, GetFullRequestUrl().c_str());
 
     prepareProxy();
 
+    curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, nullptr);
     curl_easy_setopt(curl_->handle, CURLOPT_HTTPGET, 1);
     curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1);
     if (DoEasyPerform() == CURLE_OK) {

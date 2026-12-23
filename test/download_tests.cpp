@@ -130,6 +130,25 @@ bool real_write_data(std::string_view data, intptr_t userdata) {
     return true;
 }
 
+TEST(DownloadTests, GetDownloadFileLengthUsesParametersHeaderAndHead) {
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    // Leaves a custom request method behind
+    session.Post();
+
+    std::string request;
+    session.SetParameters(cpr::Parameters{{"token", "a b"}});
+    session.SetHeader(cpr::Header{{"X-Token", "secret"}});
+    session.SetDebugCallback(cpr::DebugCallback{[&request](cpr::DebugCallback::InfoType type, std::string_view data, intptr_t /*userdata*/) {
+        if (type == cpr::DebugCallback::InfoType::HEADER_OUT) {
+            request += data;
+        }
+    }});
+    session.GetDownloadFileLength();
+    EXPECT_EQ(0, request.find("HEAD /get_download_file_length.html?token=a%20b HTTP/1.1\r\n")) << request;
+    EXPECT_NE(std::string::npos, request.find("\r\nX-Token: secret\r\n")) << request;
+}
+
 TEST(DownloadTests, GetDownloadFileLength) {
     cpr::Url url{server->GetBaseUrl() + "/get_download_file_length.html"};
     cpr::Session session;
