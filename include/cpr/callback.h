@@ -17,6 +17,7 @@
 #endif
 
 #include "cprtypes.h"
+#include "curlholder.h"
 
 namespace cpr {
 
@@ -126,6 +127,36 @@ EXPORT_CPR class CancellationCallback {
 };
 
 
+namespace ssl {
+
+/**
+ * Runs after libcurl applies its TLS options and before the handshake.
+ * The backend-specific TLS context is valid only for the duration of the callback.
+ **/
+EXPORT_CPR class SslCtxCallback {
+  public:
+    /**
+     * Creates an empty callback.
+     **/
+    SslCtxCallback() = default;
+
+    /**
+     * Registers a callable and an optional user-defined value.
+     **/
+    explicit SslCtxCallback(std::function<CURLcode(const std::shared_ptr<CurlHolder>&, void*, intptr_t)> p_callback, intptr_t p_userdata = 0) : callback(std::move(p_callback)), userdata(p_userdata) {}
+
+    /**
+     * Returns CURLE_OK to continue or a libcurl error to abort the transfer.
+     **/
+    std::function<CURLcode(const std::shared_ptr<CurlHolder>&, void*, intptr_t)> callback;
+
+    /**
+     * Value forwarded to each invocation.
+     **/
+    intptr_t userdata{};
+};
+
+} // namespace ssl
 } // namespace cpr
 
 #endif

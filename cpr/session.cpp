@@ -573,6 +573,9 @@ void Session::SetUnixSocket(const UnixSocket& unix_socket) {
 }
 
 void Session::SetSslOptions(const SslOptions& options) {
+#if SUPPORT_CURLOPT_SSL_CTX_FUNCTION
+    SetSslContext(options);
+#endif
     if (!options.cert_file.empty()) {
         curl_easy_setopt(curl_->handle, CURLOPT_SSLCERT, options.cert_file.c_str());
         if (!options.cert_type.empty()) {
@@ -672,14 +675,6 @@ void Session::SetSslOptions(const SslOptions& options) {
     if (!options.ca_path.empty()) {
         curl_easy_setopt(curl_->handle, CURLOPT_CAPATH, options.ca_path.c_str());
     }
-#if SUPPORT_CURLOPT_SSL_CTX_FUNCTION
-#ifdef OPENSSL_BACKEND_USED
-    if (!options.ca_buffer.empty()) {
-        curl_easy_setopt(curl_->handle, CURLOPT_SSL_CTX_FUNCTION, sslctx_function_load_ca_cert_from_buffer);
-        curl_easy_setopt(curl_->handle, CURLOPT_SSL_CTX_DATA, options.ca_buffer.c_str());
-    }
-#endif
-#endif
     if (!options.crl_file.empty()) {
         curl_easy_setopt(curl_->handle, CURLOPT_CRLFILE, options.crl_file.c_str());
     }
@@ -692,9 +687,79 @@ void Session::SetSslOptions(const SslOptions& options) {
     }
 #endif
 #if SUPPORT_SESSIONID_CACHE
-    curl_easy_setopt(curl_->handle, CURLOPT_SSL_SESSIONID_CACHE, options.session_id_cache ? ON : OFF);
+    bool cache_tls_sessions = options.session_id_cache;
+#if SUPPORT_CURLOPT_SSL_CTX_FUNCTION
+    cache_tls_sessions = cache_tls_sessions && !cbs_->ssl_ctx.callback && cbs_->ca_buffer.empty();
+#endif
+    curl_easy_setopt(curl_->handle, CURLOPT_SSL_SESSIONID_CACHE, cache_tls_sessions ? ON : OFF);
 #endif
 }
+
+Session::~Session() {
+#if SUPPORT_CURLOPT_SSL_CTX_FUNCTION
+    // A Response can keep the curl handle alive after the Session is destroyed.
+    if (cbs_->ssl_ctx.callback || !cbs_->ca_buffer.empty()) {
+        curl_easy_setopt(curl_->handle, CURLOPT_SSL_CTX_FUNCTION, curl_ssl_ctx_callback{});
+        curl_easy_setopt(curl_->handle, CURLOPT_SSL_CTX_DATA, static_cast<void*>(nullptr));
+    }
+#endif
+}
+
+#if SUPPORT_CURLOPT_SSL_CTX_FUNCTION
+void Session::SetSslContext(const SslOptions& options) {
+    if (options.ssl_ctx_cb.callback && !options.ca_buffer.empty()) {
+        throw std::logic_error{"SslCtxCallback and CaBuffer cannot be used together."};
+    }
+
+    ssl::SslCtxCallback callback = options.ssl_ctx_cb;
+    std::string ca_buffer;
+#ifdef OPENSSL_BACKEND_USED
+    ca_buffer = options.ca_buffer;
+#endif
+    const bool enable = callback.callback || !ca_buffer.empty();
+    const bool was_enabled = cbs_->ssl_ctx.callback || !cbs_->ca_buffer.empty();
+    if (!enable && !was_enabled) {
+        return;
+    }
+
+    if (enable != was_enabled) {
+        const curl_ssl_ctx_callback hook = enable ? &Session::InvokeSslContext : nullptr;
+        const CURLcode result = curl_easy_setopt(curl_->handle, CURLOPT_SSL_CTX_FUNCTION, hook);
+        if (result != CURLE_OK) {
+            throw std::runtime_error{std::string{"Could not configure the TLS context callback: "} + curl_easy_strerror(result)};
+        }
+        curl_easy_setopt(curl_->handle, CURLOPT_SSL_CTX_DATA, enable ? static_cast<void*>(this) : nullptr);
+
+        // libcurl does not use the hook to determine whether a pooled connection is compatible.
+        curl_easy_setopt(curl_->handle, CURLOPT_FRESH_CONNECT, enable ? ON : OFF);
+        curl_easy_setopt(curl_->handle, CURLOPT_FORBID_REUSE, enable ? ON : OFF);
+#if LIBCURL_VERSION_NUM >= 0x075700 // 7.87.0
+        // The hook can modify the CA store, so prevent it from being shared with other transfers.
+        curl_easy_setopt(curl_->handle, CURLOPT_CA_CACHE_TIMEOUT, enable ? OFF : 86400L); // libcurl defaults to 24 hours.
+#endif
+    }
+
+    cbs_->ssl_ctx = std::move(callback);
+    cbs_->ca_buffer = std::move(ca_buffer);
+}
+
+CURLcode Session::InvokeSslContext(CURL* handle, void* ssl_ctx, void* userdata) noexcept {
+    Session& session = *static_cast<Session*>(userdata);
+    const ssl::SslCtxCallback& callback = session.cbs_->ssl_ctx;
+    try {
+#ifdef OPENSSL_BACKEND_USED
+        if (!session.cbs_->ca_buffer.empty()) {
+            return sslctx_function_load_ca_cert_from_buffer(handle, ssl_ctx, session.cbs_->ca_buffer.data());
+        }
+#else
+        (void) handle;
+#endif
+        return callback.callback(session.curl_, ssl_ctx, callback.userdata);
+    } catch (...) {
+        return CURLE_ABORTED_BY_CALLBACK;
+    }
+}
+#endif
 
 void Session::SetVerbose(const Verbose& verbose) {
     curl_easy_setopt(curl_->handle, CURLOPT_VERBOSE, verbose.verbose ? ON : OFF);

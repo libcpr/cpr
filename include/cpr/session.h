@@ -65,7 +65,10 @@ EXPORT_CPR class Session : public std::enable_shared_from_this<Session> {
     Session(const Session& other) = delete;
     Session(Session&& old) = delete;
 
-    ~Session() = default;
+    /**
+     * Unregisters the TLS context callback before destroying its state.
+     **/
+    ~Session();
 
     Session& operator=(Session&& old) noexcept = delete;
     Session& operator=(const Session& other) = delete;
@@ -288,6 +291,17 @@ EXPORT_CPR class Session : public std::enable_shared_from_this<Session> {
         DebugCallback debugcb_;
         CancellationCallback cancellationcb_;
         ServerSentEventCallback ssecb_;
+#if SUPPORT_CURLOPT_SSL_CTX_FUNCTION
+        /**
+         * Owns the TLS context callable used by libcurl.
+         **/
+        ssl::SslCtxCallback ssl_ctx;
+
+        /**
+         * Owns the PEM buffer used by the OpenSSL context callback.
+         **/
+        std::string ca_buffer;
+#endif
     };
 
     std::unique_ptr<Callbacks> cbs_{std::make_unique<Callbacks>()};
@@ -328,6 +342,17 @@ EXPORT_CPR class Session : public std::enable_shared_from_this<Session> {
     void prepareHeader();
     void prepareProxy();
     CURLcode DoEasyPerform();
+#if SUPPORT_CURLOPT_SSL_CTX_FUNCTION
+    /**
+     * Installs or clears the TLS context callback and its data.
+     **/
+    void SetSslContext(const SslOptions& options);
+
+    /**
+     * Dispatches libcurl's TLS context hook without allowing exceptions across the C API.
+     **/
+    static CURLcode InvokeSslContext(CURL* handle, void* ssl_ctx, void* userdata) noexcept;
+#endif
     void prepareBodyPayloadOrMultipart() const;
     /**
      * Returns true in case content_ is of type cpr::Body or cpr::Payload.

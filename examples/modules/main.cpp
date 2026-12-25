@@ -4,6 +4,8 @@
 // compiles if the 'cpr' module (and the 'std' module it depends on) were built
 // and are importable. It does not perform a network request so it can run in CI
 // without external connectivity.
+#include <curl/curl.h>
+
 #ifdef CPR_USE_BOOST_FILESYSTEM
 #define BOOST_FILESYSTEM_VERSION 4
 #include <boost/filesystem.hpp>
@@ -25,10 +27,12 @@ int main() {
     const Session session;
     const cpr::fs::path path{"example.txt"};
 
+    const cpr::ssl::SslCtxCallback callback{[](const std::shared_ptr<cpr::CurlHolder>&, void*, std::intptr_t) { return CURLE_OK; }};
+
     // Touch an exported enum and free function to confirm they are visible.
     const ErrorCode code = ErrorCode::OK;
 
-    const bool ok = !cpr::to_string(code).empty() && !url.str().empty() && !path.empty() && !cpr::CPR_VERSION_STRING.empty();
+    const bool ok = !cpr::to_string(code).empty() && !url.str().empty() && !path.empty() && !cpr::CPR_VERSION_STRING.empty() && static_cast<bool>(cpr::Ssl(callback).ssl_ctx_cb.callback);
 
     return ok ? 0 : 1;
 }
