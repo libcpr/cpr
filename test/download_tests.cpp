@@ -145,6 +145,16 @@ TEST(DownloadTests, GetDownloadFileLength) {
     EXPECT_EQ(strFileData, "this is a file content.");
 }
 
+TEST(DownloadTests, GetDownloadFileLengthAfterMultipartGet) {
+    cpr::Session session;
+    session.SetMultipart(cpr::Multipart{{"x", "5"}});
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/body_get.html"});
+    ASSERT_EQ(200, session.Get().status_code);
+
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    EXPECT_EQ(-1, session.GetDownloadFileLength());
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     ::testing::AddGlobalTestEnvironment(server);
