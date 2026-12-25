@@ -268,6 +268,7 @@ EXPORT_CPR class Session : public std::enable_shared_from_this<Session> {
     // True in case the last prepared request is a download
     bool isDownload_{false};
     std::ofstream* download_file_{nullptr};
+    bool head_request_{false};
     Content content_{std::monostate{}};
     std::shared_ptr<CurlHolder> curl_;
     Url url_;
@@ -323,7 +324,7 @@ EXPORT_CPR class Session : public std::enable_shared_from_this<Session> {
     /**
      * Prepares the curl object for a request with everything used by all non download related requests.
      **/
-    void prepareCommon();
+    void prepareCommon(bool head_request = false);
     /**
      * Prepares the curl object for a request with everything used by the download request.
      **/

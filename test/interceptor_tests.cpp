@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <iostream>
+#include <stdexcept>
 
 #include "cpr/cpr.h"
 #include "httpServer.hpp"
@@ -175,6 +176,29 @@ TEST(InterceptorTest, AppendedUrlParameterReachesServer) {
     const Response second = session.Get();
     ASSERT_EQ(200, second.status_code);
     EXPECT_EQ("b=3&signature=x%2By%26z", second.text);
+}
+
+TEST(InterceptorTest, HeadWithMultipartThroughInterceptor) {
+    std::string request;
+    Session session;
+    session.SetUrl(Url{server->GetBaseUrl() + "/hello.html"});
+    session.SetMultipart(Multipart{{"x", "5"}});
+    session.AddInterceptor(std::make_shared<AppendSignatureInterceptor>());
+    session.SetDebugCallback(DebugCallback{[&request](DebugCallback::InfoType type, std::string_view data, intptr_t /*userdata*/) {
+        if (type == DebugCallback::InfoType::HEADER_OUT) {
+            request += data;
+        }
+    }});
+
+    const Response head = session.Head();
+    EXPECT_EQ(200, head.status_code);
+    EXPECT_TRUE(head.text.empty());
+    EXPECT_EQ(0, request.find("HEAD /hello.html?signature=")) << request;
+
+    session.SetUrl(Url{server->GetBaseUrl() + "/form_post.html"});
+    const Response post = session.Post();
+    EXPECT_EQ(201, post.status_code);
+    EXPECT_EQ("{\n  \"x\": \"5\"\n}", post.text);
 }
 
 TEST(InterceptorTest, ChangeStatusCodeInterceptorTest) {
@@ -423,6 +447,65 @@ TEST(InterceptorTest, ThreeInterceptorsTest) {
     EXPECT_EQ(expected_status_code, response.status_code);
     EXPECT_EQ(expected_error_message, response.error.message);
     EXPECT_EQ(expected_error_code, response.error.code);
+}
+
+class CachedResponseInterceptor : public Interceptor {
+  public:
+    Response intercept(Session& /*session*/) override {
+        // Answer without proceeding the chain
+        Response response;
+        response.status_code = 12345;
+        return response;
+    }
+};
+
+class ThrowOnceInterceptor : public Interceptor {
+  public:
+    Response intercept(Session& session) override {
+        if (!thrown) {
+            thrown = true;
+            throw std::runtime_error("ThrowOnceInterceptor");
+        }
+        Response response = proceed(session);
+        response.status_code = 12345;
+        return response;
+    }
+
+  private:
+    bool thrown{false};
+};
+
+TEST(InterceptorTest, InterceptorWithoutProceedRunsForEveryRequestTest) {
+    Session session;
+    session.SetUrl(Url{server->GetBaseUrl() + "/hello.html"});
+    session.AddInterceptor(std::make_shared<CachedResponseInterceptor>());
+    for (int i = 0; i < 4; ++i) {
+        const Response response = session.Get();
+        EXPECT_EQ(12345, response.status_code);
+        EXPECT_EQ("", response.text);
+    }
+}
+
+TEST(InterceptorTest, NestedInterceptorWithoutProceedRunsForEveryRequestTest) {
+    Session session;
+    session.SetUrl(Url{server->GetBaseUrl() + "/hello.html"});
+    session.AddInterceptor(std::make_shared<RetryInterceptor>());
+    session.AddInterceptor(std::make_shared<CachedResponseInterceptor>());
+    for (int i = 0; i < 4; ++i) {
+        EXPECT_EQ(12345, session.Get().status_code);
+    }
+}
+
+TEST(InterceptorTest, InterceptorRunsAgainAfterExceptionTest) {
+    Session session;
+    session.SetUrl(Url{server->GetBaseUrl() + "/hello.html"});
+    session.AddInterceptor(std::make_shared<ThrowOnceInterceptor>());
+    EXPECT_THROW(session.Get(), std::runtime_error);
+    for (int i = 0; i < 3; ++i) {
+        const Response response = session.Get();
+        EXPECT_EQ(12345, response.status_code);
+        EXPECT_EQ("Hello world!", response.text);
+    }
 }
 
 int main(int argc, char** argv) {

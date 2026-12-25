@@ -938,6 +938,14 @@ TEST(PostRedirectTests, PermRedirectDefaultTest) {
     EXPECT_EQ(ErrorCode::OK, response.error.code);
 }
 
+TEST(MultipartTests, ValueWithNullByteTest) {
+    const std::string value{"a\0b\0", 4};
+    const Response response = cpr::Post(Url{server->GetBaseUrl() + "/post_file_upload.html"}, Multipart{{"x", value}});
+    EXPECT_EQ("{\n  \"x\": \"" + value + "\"\n}", response.text);
+    EXPECT_EQ(201, response.status_code);
+    EXPECT_EQ(ErrorCode::OK, response.error.code);
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     ::testing::AddGlobalTestEnvironment(server);

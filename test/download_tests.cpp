@@ -130,6 +130,25 @@ bool real_write_data(std::string_view data, intptr_t userdata) {
     return true;
 }
 
+TEST(DownloadTests, GetDownloadFileLengthUsesParametersHeaderAndHead) {
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    // Leaves a custom request method behind
+    session.Post();
+
+    std::string request;
+    session.SetParameters(cpr::Parameters{{"token", "a b"}});
+    session.SetHeader(cpr::Header{{"X-Token", "secret"}});
+    session.SetDebugCallback(cpr::DebugCallback{[&request](cpr::DebugCallback::InfoType type, std::string_view data, intptr_t /*userdata*/) {
+        if (type == cpr::DebugCallback::InfoType::HEADER_OUT) {
+            request += data;
+        }
+    }});
+    session.GetDownloadFileLength();
+    EXPECT_EQ(0, request.find("HEAD /get_download_file_length.html?token=a%20b HTTP/1.1\r\n")) << request;
+    EXPECT_NE(std::string::npos, request.find("\r\nX-Token: secret\r\n")) << request;
+}
+
 TEST(DownloadTests, GetDownloadFileLength) {
     cpr::Url url{server->GetBaseUrl() + "/get_download_file_length.html"};
     cpr::Session session;
@@ -261,13 +280,24 @@ TEST(DownloadTests, DownloadCallbackReleasesCapturedResources) {
     session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
     auto data = std::make_shared<std::string>();
     std::weak_ptr<std::string> lifetime = data;
-    EXPECT_EQ(200, session.Download(cpr::WriteCallback{[data](std::string_view chunk, intptr_t) {
+    const cpr::Response response = session.Download(cpr::WriteCallback{[data](std::string_view chunk, intptr_t) {
         data->append(chunk);
         return true;
-    }}).status_code);
+    }});
+    EXPECT_EQ(200, response.status_code);
     EXPECT_EQ("this is a file content.", *data);
     data.reset();
     EXPECT_TRUE(lifetime.expired());
+}
+
+TEST(DownloadTests, GetDownloadFileLengthAfterMultipartGet) {
+    cpr::Session session;
+    session.SetMultipart(cpr::Multipart{{"x", "5"}});
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/body_get.html"});
+    ASSERT_EQ(200, session.Get().status_code);
+
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    EXPECT_EQ(-1, session.GetDownloadFileLength());
 }
 
 int main(int argc, char** argv) {

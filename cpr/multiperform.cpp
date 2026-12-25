@@ -360,11 +360,18 @@ const std::optional<std::vector<Response>> MultiPerform::intercept() {
         first_interceptor_ = current_interceptor_;
         ++first_interceptor_;
 
-        const std::optional<std::vector<Response>> r = (*current_interceptor_)->intercept(*this);
+        // Reset the chain even if the interceptor throws or answers without calling proceed(),
+        // so the next request starts with the first interceptor again.
+        struct ChainReset {
+            MultiPerform& self;
+            InterceptorsContainer::iterator icpt;
+            ~ChainReset() {
+                self.first_interceptor_ = icpt;
+                self.current_interceptor_ = self.interceptors_.end();
+            }
+        } const chain_reset{*this, icpt};
 
-        first_interceptor_ = icpt;
-
-        return r;
+        return (*icpt)->intercept(*this);
     }
     return std::nullopt;
 }
