@@ -27,15 +27,38 @@ EXPORT_CPR class Cookie {
   public:
     Cookie() = default;
     /**
-     * Some notes for the default value used by expires:
-     * std::chrono::system_clock::time_point::min() won't work on Windows due to the min, max clash there.
-     * So we fall back to std::chrono::system_clock::from_time_t(0) for the minimum value here.
-     **/
-    Cookie(const std::string& name, const std::string& value, const std::string& domain = "", bool p_isIncludingSubdomains = false, const std::string& path = "/", bool p_isHttpsOnly = false, std::chrono::system_clock::time_point expires = std::chrono::system_clock::from_time_t(0)) : name_{name}, value_{value}, domain_{domain}, includeSubdomains_{p_isIncludingSubdomains}, path_{path}, httpsOnly_{p_isHttpsOnly}, expires_{expires} {}
+     * @brief Constructs a cookie with HttpOnly unset.
+     * @param name Cookie name.
+     * @param value Cookie value.
+     * @param domain Cookie domain.
+     * @param p_isIncludingSubdomains Whether the cookie covers subdomains.
+     * @param path Cookie path.
+     * @param p_isHttpsOnly Whether the Secure attribute is set.
+     * @param expires Expiration time. The Unix epoch represents a session cookie.
+     */
+    Cookie(const std::string& name, const std::string& value, const std::string& domain = "", bool p_isIncludingSubdomains = false, const std::string& path = "/", bool p_isHttpsOnly = false, std::chrono::system_clock::time_point expires = std::chrono::system_clock::from_time_t(0)) : Cookie(name, value, domain, p_isIncludingSubdomains, path, p_isHttpsOnly, expires, false) {}
+    /**
+     * @brief Constructs a cookie with explicit Secure and HttpOnly settings.
+     * @param name Cookie name.
+     * @param value Cookie value.
+     * @param domain Cookie domain.
+     * @param p_isIncludingSubdomains Whether the cookie covers subdomains.
+     * @param path Cookie path.
+     * @param p_isHttpsOnly Whether the Secure attribute is set.
+     * @param expires Expiration time. The Unix epoch represents a session cookie.
+     * @param p_isHttpOnly Whether the HttpOnly attribute is set.
+     */
+    Cookie(const std::string& name, const std::string& value, const std::string& domain, bool p_isIncludingSubdomains, const std::string& path, bool p_isHttpsOnly, std::chrono::system_clock::time_point expires, bool p_isHttpOnly) : name_{name}, value_{value}, domain_{domain}, includeSubdomains_{p_isIncludingSubdomains}, path_{path}, httpsOnly_{p_isHttpsOnly}, httpOnly_{p_isHttpOnly}, expires_{expires} {}
+    /**
+     * @return The cookie domain, including any leading dot present in libcurl's domain field.
+     */
     [[nodiscard]] const std::string& GetDomain() const;
     [[nodiscard]] bool IsIncludingSubdomains() const;
     [[nodiscard]] const std::string& GetPath() const;
+    /// @return Whether the Secure attribute restricts the cookie to secure transport.
     [[nodiscard]] bool IsHttpsOnly() const;
+    /// @return Whether the HttpOnly attribute restricts access through browser scripting APIs.
+    [[nodiscard]] bool IsHttpOnly() const;
     [[nodiscard]] std::chrono::system_clock::time_point GetExpires() const;
     [[nodiscard]] std::string GetExpiresString() const;
     [[nodiscard]] const std::string& GetName() const;
@@ -48,6 +71,7 @@ EXPORT_CPR class Cookie {
     bool includeSubdomains_{};
     std::string path_;
     bool httpsOnly_{};
+    bool httpOnly_{};
     /**
      * TODO: Update the implementation using `std::chrono::utc_clock` of C++20
      **/

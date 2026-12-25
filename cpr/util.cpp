@@ -15,6 +15,7 @@
 #include <ios>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <vector>
 
@@ -60,15 +61,23 @@ Cookies parseCookies(curl_slist* raw_cookies) {
         while (tokens.size() < CURL_HTTP_COOKIE_SIZE) {
             tokens.emplace_back("");
         }
+        // The Netscape format prefixes HttpOnly records with a marker. Keep any leading dot in the domain itself.
+        std::string& domain = tokens.at(static_cast<size_t>(CurlHTTPCookieField::Domain));
+        constexpr std::string_view HTTP_ONLY_PREFIX = "#HttpOnly_";
+        const bool httpOnly = domain.compare(0, HTTP_ONLY_PREFIX.size(), HTTP_ONLY_PREFIX) == 0;
+        if (httpOnly) {
+            domain.erase(0, HTTP_ONLY_PREFIX.size());
+        }
         const std::time_t expires = sTimestampToT(tokens.at(static_cast<size_t>(CurlHTTPCookieField::Expires)));
         cookies.emplace_back(Cookie{
                 tokens.at(static_cast<size_t>(CurlHTTPCookieField::Name)),
                 tokens.at(static_cast<size_t>(CurlHTTPCookieField::Value)),
-                tokens.at(static_cast<size_t>(CurlHTTPCookieField::Domain)),
+                domain,
                 isTrue(tokens.at(static_cast<size_t>(CurlHTTPCookieField::IncludeSubdomains))),
                 tokens.at(static_cast<size_t>(CurlHTTPCookieField::Path)),
                 isTrue(tokens.at(static_cast<size_t>(CurlHTTPCookieField::HttpsOnly))),
                 std::chrono::system_clock::from_time_t(expires),
+                httpOnly,
         });
     }
     return cookies;
