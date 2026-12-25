@@ -293,6 +293,13 @@ void Session::prepareCommonDownload() {
     assert(curl_->handle);
 
     isDownload_ = true;
+    if (download_file_) {
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeFileFunction);
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEDATA, download_file_);
+    } else {
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeUserFunction);
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEDATA, &cbs_->downloadcb_);
+    }
 
     // Everything else:
     prepareCommonShared();
@@ -823,7 +830,14 @@ Response Session::Delete() {
 
 Response Session::Download(const WriteCallback& write) {
     PrepareDownload(write);
-    return makeDownloadRequest();
+    try {
+        Response response = makeDownloadRequest();
+        cbs_->downloadcb_ = WriteCallback{};
+        return response;
+    } catch (...) {
+        cbs_->downloadcb_ = WriteCallback{};
+        throw;
+    }
 }
 
 Response Session::Download(std::ofstream& file) {
@@ -983,6 +997,8 @@ void Session::PreparePut() {
 }
 
 void Session::PrepareDownload(std::ofstream& file) {
+    download_file_ = &file;
+    cbs_->downloadcb_ = WriteCallback{};
     curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 0L);
     curl_easy_setopt(curl_->handle, CURLOPT_HTTPGET, 1);
     curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeFileFunction);
@@ -993,6 +1009,7 @@ void Session::PrepareDownload(std::ofstream& file) {
 }
 
 void Session::PrepareDownload(const WriteCallback& write) {
+    download_file_ = nullptr;
     curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 0L);
     curl_easy_setopt(curl_->handle, CURLOPT_HTTPGET, 1);
     curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, nullptr);
@@ -1016,6 +1033,9 @@ Response Session::Complete(CURLcode curl_error) {
 }
 
 Response Session::CompleteDownload(CURLcode curl_error) {
+    if (isUsedInMultiPerform) {
+        cbs_->downloadcb_ = WriteCallback{};
+    }
     if (!cbs_->headercb_.callback) {
         curl_easy_setopt(curl_->handle, CURLOPT_HEADERFUNCTION, nullptr);
         curl_easy_setopt(curl_->handle, CURLOPT_HEADERDATA, 0);

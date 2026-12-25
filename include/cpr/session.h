@@ -267,6 +267,7 @@ EXPORT_CPR class Session : public std::enable_shared_from_this<Session> {
     bool chunkedTransferEncoding_{false};
     // True in case the last prepared request is a download
     bool isDownload_{false};
+    std::ofstream* download_file_{nullptr};
     Content content_{std::monostate{}};
     std::shared_ptr<CurlHolder> curl_;
     Url url_;

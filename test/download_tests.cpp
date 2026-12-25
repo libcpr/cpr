@@ -152,6 +152,16 @@ class ProceedInterceptor : public cpr::Interceptor {
     }
 };
 
+class SetWriteCallbackInterceptor : public cpr::Interceptor {
+  public:
+    std::string received;
+
+    cpr::Response intercept(cpr::Session& session) override {
+        session.SetWriteCallback(cpr::WriteCallback{real_write_data, reinterpret_cast<intptr_t>(&received)});
+        return proceed(session);
+    }
+};
+
 std::string read_and_remove_file(const std::string& path) {
     std::ifstream file{path, std::ios::binary};
     std::string content{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
@@ -229,6 +239,35 @@ TEST(DownloadTests, CallbackDownloadWithInterceptor) {
     std::string downloaded;
     session.Download(cpr::WriteCallback{real_write_data, (intptr_t) &downloaded});
     EXPECT_EQ("this is a file content.", downloaded);
+}
+
+TEST(DownloadTests, FileDownloadPreservesTargetWhenInterceptorSetsCallback) {
+    const std::string path{"cpr_interceptor_write_callback_download.txt"};
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    auto interceptor = std::make_shared<SetWriteCallbackInterceptor>();
+    session.AddInterceptor(interceptor);
+    {
+        std::ofstream file{path, std::ios::binary};
+        ASSERT_TRUE(file);
+        EXPECT_EQ(200, session.Download(file).status_code);
+    }
+    EXPECT_TRUE(interceptor->received.empty());
+    EXPECT_EQ("this is a file content.", read_and_remove_file(path));
+}
+
+TEST(DownloadTests, DownloadCallbackReleasesCapturedResources) {
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    auto data = std::make_shared<std::string>();
+    std::weak_ptr<std::string> lifetime = data;
+    EXPECT_EQ(200, session.Download(cpr::WriteCallback{[data](std::string_view chunk, intptr_t) {
+        data->append(chunk);
+        return true;
+    }}).status_code);
+    EXPECT_EQ("this is a file content.", *data);
+    data.reset();
+    EXPECT_TRUE(lifetime.expired());
 }
 
 int main(int argc, char** argv) {
