@@ -4,6 +4,8 @@
 #include <cstddef>
 #include <curl/curl.h>
 #include <curl/easy.h>
+#include <limits>
+#include <memory>
 #include <string_view>
 
 namespace cpr {
@@ -63,7 +65,7 @@ CurlHolder& CurlHolder::operator=(CurlHolder&& old) noexcept {
 util::SecureString CurlHolder::urlEncode(std::string_view s) const {
     assert(handle);
     // libcurl determines the length via strlen() in case it is 0, which would read past the end of the view.
-    if (s.empty()) {
+    if (s.empty() || s.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
         return "";
     }
     char* output = curl_easy_escape(handle, s.data(), static_cast<int>(s.length()));
@@ -78,16 +80,15 @@ util::SecureString CurlHolder::urlEncode(std::string_view s) const {
 util::SecureString CurlHolder::urlDecode(std::string_view s) const {
     assert(handle);
     // libcurl determines the length via strlen() in case it is 0, which would read past the end of the view.
-    if (s.empty()) {
+    if (s.empty() || s.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
         return "";
     }
-    int output_length = 0;
-    char* output = curl_easy_unescape(handle, s.data(), static_cast<int>(s.length()), &output_length);
-    if (output) {
+    int output_length = -1;
+    const std::unique_ptr<char, decltype(&curl_free)> output{
+            curl_easy_unescape(handle, s.data(), static_cast<int>(s.length()), &output_length), &curl_free};
+    if (output && output_length >= 0) {
         // Use the length, since the decoded string can contain null bytes.
-        util::SecureString result(output, static_cast<size_t>(output_length));
-        curl_free(output);
-        return result;
+        return util::SecureString(output.get(), static_cast<size_t>(output_length));
     }
     return "";
 }
