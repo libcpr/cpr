@@ -26,6 +26,10 @@ bool Cookie::IsHttpsOnly() const {
     return httpsOnly_;
 }
 
+bool Cookie::IsHttpOnly() const {
+    return httpOnly_;
+}
+
 std::chrono::system_clock::time_point Cookie::GetExpires() const {
     return expires_;
 }

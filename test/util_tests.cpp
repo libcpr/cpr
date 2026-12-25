@@ -1,8 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <chrono>
+#include <curl/curl.h>
+#include <iterator>
 #include <string>
 
 #include "cpr/cprtypes.h"
+#include "cpr/curlholder.h"
 #include "cpr/util.h"
 
 using namespace cpr;
@@ -24,21 +28,43 @@ TEST(UtilParseCookiesTests, BasicParseTest) {
         EXPECT_EQ(expectedCookie->IsIncludingSubdomains(), cookie->IsIncludingSubdomains());
         EXPECT_EQ(expectedCookie->GetPath(), cookie->GetPath());
         EXPECT_EQ(expectedCookie->IsHttpsOnly(), cookie->IsHttpsOnly());
+        EXPECT_FALSE(cookie->IsHttpOnly());
         EXPECT_EQ(expectedCookie->GetExpires(), cookie->GetExpires());
     }
     delete raw_cookies->next;
     delete raw_cookies;
 }
 
-TEST(UtilParseCookiesTests, HttpOnlyTest) {
-    curl_slist raw_cookie{(char*) "#HttpOnly_.example.com\tTRUE\t/\tTRUE\t0\tsession\tabc", nullptr};
-    Cookies cookies = util::parseCookies(&raw_cookie);
-    ASSERT_EQ(1, std::distance(cookies.begin(), cookies.end()));
-    EXPECT_EQ(".example.com", cookies[0].GetDomain());
-    EXPECT_TRUE(cookies[0].IsIncludingSubdomains());
-    EXPECT_TRUE(cookies[0].IsHttpsOnly());
-    EXPECT_EQ("session", cookies[0].GetName());
-    EXPECT_EQ("abc", cookies[0].GetValue());
+TEST(UtilParseCookiesTests, ParsesCurlCookieList) {
+    CurlHolder holder;
+    const auto expires = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now() + std::chrono::hours{1});
+    const std::string secure_cookie = ".example.com\tTRUE\t/account\tTRUE\t" + std::to_string(expires) + "\tsecure\t";
+    ASSERT_EQ(CURLE_OK, curl_easy_setopt(holder.handle, CURLOPT_COOKIELIST, secure_cookie.c_str()));
+    ASSERT_EQ(CURLE_OK, curl_easy_setopt(holder.handle, CURLOPT_COOKIELIST, "#HttpOnly_example.com\tFALSE\t/\tFALSE\t0\tsession\tabc%2Fdef"));
+
+    curl_slist* raw_cookies = nullptr;
+    ASSERT_EQ(CURLE_OK, curl_easy_getinfo(holder.handle, CURLINFO_COOKIELIST, &raw_cookies));
+    Cookies cookies = util::parseCookies(raw_cookies);
+    curl_slist_free_all(raw_cookies);
+    ASSERT_EQ(2, std::distance(cookies.begin(), cookies.end()));
+
+    const Cookie& secure = cookies["secure"];
+    EXPECT_EQ(".example.com", secure.GetDomain());
+    EXPECT_TRUE(secure.IsIncludingSubdomains());
+    EXPECT_EQ("/account", secure.GetPath());
+    EXPECT_TRUE(secure.IsHttpsOnly());
+    EXPECT_FALSE(secure.IsHttpOnly());
+    EXPECT_EQ(std::chrono::system_clock::from_time_t(expires), secure.GetExpires());
+    EXPECT_TRUE(secure.GetValue().empty());
+
+    const Cookie& session = cookies["session"];
+    EXPECT_EQ("example.com", session.GetDomain());
+    EXPECT_FALSE(session.IsIncludingSubdomains());
+    EXPECT_EQ("/", session.GetPath());
+    EXPECT_FALSE(session.IsHttpsOnly());
+    EXPECT_TRUE(session.IsHttpOnly());
+    EXPECT_EQ(std::chrono::system_clock::from_time_t(0), session.GetExpires());
+    EXPECT_EQ("abc%2Fdef", session.GetValue());
 }
 
 TEST(UtilParseHeaderTests, BasicParseTest) {

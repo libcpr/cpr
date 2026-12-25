@@ -61,10 +61,11 @@ Cookies parseCookies(curl_slist* raw_cookies) {
         while (tokens.size() < CURL_HTTP_COOKIE_SIZE) {
             tokens.emplace_back("");
         }
-        // libcurl marks HttpOnly cookies by prefixing the domain:
+        // The Netscape format prefixes HttpOnly records with a marker. Keep any leading dot in the domain itself.
         std::string& domain = tokens.at(static_cast<size_t>(CurlHTTPCookieField::Domain));
         constexpr std::string_view HTTP_ONLY_PREFIX = "#HttpOnly_";
-        if (domain.compare(0, HTTP_ONLY_PREFIX.size(), HTTP_ONLY_PREFIX) == 0) {
+        const bool httpOnly = domain.compare(0, HTTP_ONLY_PREFIX.size(), HTTP_ONLY_PREFIX) == 0;
+        if (httpOnly) {
             domain.erase(0, HTTP_ONLY_PREFIX.size());
         }
         const std::time_t expires = sTimestampToT(tokens.at(static_cast<size_t>(CurlHTTPCookieField::Expires)));
@@ -76,6 +77,7 @@ Cookies parseCookies(curl_slist* raw_cookies) {
                 tokens.at(static_cast<size_t>(CurlHTTPCookieField::Path)),
                 isTrue(tokens.at(static_cast<size_t>(CurlHTTPCookieField::HttpsOnly))),
                 std::chrono::system_clock::from_time_t(expires),
+                httpOnly,
         });
     }
     return cookies;
