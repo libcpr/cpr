@@ -260,14 +260,18 @@ void Session::prepareCommonShared() {
     curl_easy_setopt(curl_->handle, CURLOPT_CERTINFO, 1L);
 }
 
-void Session::prepareCommon() {
+void Session::prepareCommon(bool head_request) {
     assert(curl_->handle);
+    head_request_ = head_request;
 
     // Everything else:
     prepareCommonShared();
 
-    // Set Content:
-    prepareBodyPayloadOrMultipart();
+    if (head_request_) {
+        curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1L);
+    } else {
+        prepareBodyPayloadOrMultipart();
+    }
 
     if (!cbs_->writecb_.callback && !cbs_->ssecb_.callback) {
         curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeFunction);
@@ -283,6 +287,7 @@ void Session::prepareCommon() {
 
 void Session::prepareCommonDownload() {
     assert(curl_->handle);
+    head_request_ = false;
 
     // Everything else:
     prepareCommonShared();
@@ -787,8 +792,9 @@ cpr_off_t Session::GetDownloadFileLength() {
 
     prepareProxy();
 
-    curl_easy_setopt(curl_->handle, CURLOPT_HTTPGET, 1);
-    curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1);
+    curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, nullptr);
+    curl_easy_setopt(curl_->handle, CURLOPT_HTTPGET, 1L);
+    curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1L);
     if (DoEasyPerform() == CURLE_OK) {
         // NOLINTNEXTLINE (google-runtime-int)
         long status_code{};
@@ -911,8 +917,7 @@ void Session::PrepareDelete() {
 }
 
 void Session::PrepareGet() {
-    // In case there is a body or payload for this request, we create a custom GET-Request since a
-    // GET-Request with body is based on the HTTP RFC **not** a leagal request.
+    // Preserve GET on the wire when libcurl configures the request content as a POST.
     if (hasBodyOrPayload() || std::holds_alternative<cpr::Multipart>(content_)) {
         curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 0L);
         curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, "GET");
@@ -926,9 +931,7 @@ void Session::PrepareGet() {
 
 void Session::PrepareHead() {
     curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, nullptr);
-    prepareCommon();
-    // Has to be set last, since setting multipart content turns it off again.
-    curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1L);
+    prepareCommon(true);
 }
 
 void Session::PrepareOptions() {
@@ -1024,7 +1027,7 @@ void Session::AddInterceptor(const std::shared_ptr<Interceptor>& pinterceptor) {
 }
 
 Response Session::proceed() {
-    prepareCommon();
+    prepareCommon(head_request_);
     return makeRequest();
 }
 

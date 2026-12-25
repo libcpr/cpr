@@ -177,6 +177,29 @@ TEST(InterceptorTest, AppendedUrlParameterReachesServer) {
     EXPECT_EQ("b=3&signature=x%2By%26z", second.text);
 }
 
+TEST(InterceptorTest, HeadWithMultipartThroughInterceptor) {
+    std::string request;
+    Session session;
+    session.SetUrl(Url{server->GetBaseUrl() + "/hello.html"});
+    session.SetMultipart(Multipart{{"x", "5"}});
+    session.AddInterceptor(std::make_shared<AppendSignatureInterceptor>());
+    session.SetDebugCallback(DebugCallback{[&request](DebugCallback::InfoType type, std::string_view data, intptr_t /*userdata*/) {
+        if (type == DebugCallback::InfoType::HEADER_OUT) {
+            request += data;
+        }
+    }});
+
+    const Response head = session.Head();
+    EXPECT_EQ(200, head.status_code);
+    EXPECT_TRUE(head.text.empty());
+    EXPECT_EQ(0, request.find("HEAD /hello.html?signature=")) << request;
+
+    session.SetUrl(Url{server->GetBaseUrl() + "/form_post.html"});
+    const Response post = session.Post();
+    EXPECT_EQ(201, post.status_code);
+    EXPECT_EQ("{\n  \"x\": \"5\"\n}", post.text);
+}
+
 TEST(InterceptorTest, ChangeStatusCodeInterceptorTest) {
     Url url{server->GetBaseUrl() + "/hello.html"};
     Session session;
