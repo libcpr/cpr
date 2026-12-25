@@ -86,8 +86,7 @@ util::SecureString CurlHolder::urlDecode(std::string_view s) const {
         return "";
     }
     int output_length = -1;
-    const std::unique_ptr<char, decltype(&curl_free)> output{
-            curl_easy_unescape(handle, s.data(), static_cast<int>(s.length()), &output_length), &curl_free};
+    const std::unique_ptr<char, decltype(&curl_free)> output{curl_easy_unescape(handle, s.data(), static_cast<int>(s.length()), &output_length), &curl_free};
     if (output && output_length >= 0) {
         // Use the length, since the decoded string can contain null bytes.
         return util::SecureString(output.get(), static_cast<size_t>(output_length));

@@ -22,6 +22,11 @@
 namespace cpr::util {
 
 EXPORT_CPR Header parseHeader(const std::string& headers, std::string* status_line = nullptr, std::string* reason = nullptr);
+/**
+ * @brief Parses the Netscape-format cookie records returned by libcurl.
+ * @param raw_cookies The list returned by `CURLINFO_COOKIELIST`, or nullptr for an empty list. The caller retains ownership.
+ * @return Parsed cookies with libcurl's HttpOnly marker stored as a separate attribute.
+ */
 EXPORT_CPR Cookies parseCookies(curl_slist* raw_cookies);
 EXPORT_CPR size_t readUserFunction(char* ptr, size_t size, size_t nitems, const ReadCallback* read);
 EXPORT_CPR size_t headerUserFunction(char* ptr, size_t size, size_t nmemb, const HeaderCallback* header);

@@ -463,6 +463,31 @@ TEST(InterceptorMultiTest, ThreeInterceptorMultisTest) {
     EXPECT_EQ(expected_error_code, response.front().error.code);
 }
 
+class CachedResponseInterceptorMulti : public InterceptorMulti {
+  public:
+    std::vector<Response> intercept(MultiPerform& multi) override {
+        // Answer without proceeding the chain
+        std::vector<Response> responses(multi.GetSessions().size());
+        for (Response& response : responses) {
+            response.status_code = 12345;
+        }
+        return responses;
+    }
+};
+
+TEST(InterceptorMultiTest, InterceptorMultiWithoutProceedRunsForEveryRequestTest) {
+    std::shared_ptr<Session> session = std::make_shared<Session>();
+    session->SetUrl(Url{server->GetBaseUrl() + "/hello.html"});
+    MultiPerform multi;
+    multi.AddSession(session);
+    multi.AddInterceptor(std::make_shared<CachedResponseInterceptorMulti>());
+    for (int i = 0; i < 4; ++i) {
+        const std::vector<Response> responses = multi.Get();
+        ASSERT_EQ(1, responses.size());
+        EXPECT_EQ(12345, responses.front().status_code);
+    }
+}
+
 int main(int argc, char** argv) {
     ::testing::InitGoogleTest(&argc, argv);
     ::testing::AddGlobalTestEnvironment(server);

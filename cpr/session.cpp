@@ -260,14 +260,18 @@ void Session::prepareCommonShared() {
     curl_easy_setopt(curl_->handle, CURLOPT_CERTINFO, 1L);
 }
 
-void Session::prepareCommon() {
+void Session::prepareCommon(bool head_request) {
     assert(curl_->handle);
+    head_request_ = head_request;
 
     // Everything else:
     prepareCommonShared();
 
-    // Set Content:
-    prepareBodyPayloadOrMultipart();
+    if (head_request_) {
+        curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1L);
+    } else {
+        prepareBodyPayloadOrMultipart();
+    }
 
     if (!cbs_->writecb_.callback && !cbs_->ssecb_.callback) {
         curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeFunction);
@@ -283,6 +287,7 @@ void Session::prepareCommon() {
 
 void Session::prepareCommonDownload() {
     assert(curl_->handle);
+    head_request_ = false;
 
     // Everything else:
     prepareCommonShared();
@@ -783,12 +788,14 @@ void Session::SetAcceptEncoding(AcceptEncoding&& accept_encoding) {
 
 cpr_off_t Session::GetDownloadFileLength() {
     cpr_off_t downloadFileLength = -1;
-    curl_easy_setopt(curl_->handle, CURLOPT_URL, url_.c_str());
+    prepareHeader();
+    curl_easy_setopt(curl_->handle, CURLOPT_URL, GetFullRequestUrl().c_str());
 
     prepareProxy();
 
-    curl_easy_setopt(curl_->handle, CURLOPT_HTTPGET, 1);
-    curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1);
+    curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, nullptr);
+    curl_easy_setopt(curl_->handle, CURLOPT_HTTPGET, 1L);
+    curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1L);
     if (DoEasyPerform() == CURLE_OK) {
         // NOLINTNEXTLINE (google-runtime-int)
         long status_code{};
@@ -911,9 +918,8 @@ void Session::PrepareDelete() {
 }
 
 void Session::PrepareGet() {
-    // In case there is a body or payload for this request, we create a custom GET-Request since a
-    // GET-Request with body is based on the HTTP RFC **not** a leagal request.
-    if (hasBodyOrPayload()) {
+    // Preserve GET on the wire when libcurl configures the request content as a POST.
+    if (hasBodyOrPayload() || std::holds_alternative<cpr::Multipart>(content_)) {
         curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 0L);
         curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, "GET");
     } else {
@@ -925,9 +931,8 @@ void Session::PrepareGet() {
 }
 
 void Session::PrepareHead() {
-    curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 1L);
     curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, nullptr);
-    prepareCommon();
+    prepareCommon(true);
 }
 
 void Session::PrepareOptions() {
@@ -1023,7 +1028,7 @@ void Session::AddInterceptor(const std::shared_ptr<Interceptor>& pinterceptor) {
 }
 
 Response Session::proceed() {
-    prepareCommon();
+    prepareCommon(head_request_);
     return makeRequest();
 }
 
@@ -1040,11 +1045,18 @@ const std::optional<Response> Session::intercept() {
         first_interceptor_ = current_interceptor_;
         ++first_interceptor_;
 
-        const std::optional<Response> r = (*current_interceptor_)->intercept(*this);
+        // Reset the chain even if the interceptor throws or answers without calling proceed(),
+        // so the next request starts with the first interceptor again.
+        struct ChainReset {
+            Session& self;
+            InterceptorsContainer::const_iterator icpt;
+            ~ChainReset() {
+                self.first_interceptor_ = icpt;
+                self.current_interceptor_ = self.interceptors_.end();
+            }
+        } const chain_reset{*this, icpt};
 
-        first_interceptor_ = icpt;
-
-        return r;
+        return (*icpt)->intercept(*this);
     }
     return std::nullopt;
 }
@@ -1116,7 +1128,7 @@ void Session::prepareBodyPayloadOrMultipart() const {
                     curl_mime_filename(mimePart, part.value.c_str());
                 } else {
                     curl_mime_name(mimePart, part.name.c_str());
-                    curl_mime_data(mimePart, part.value.c_str(), CURL_ZERO_TERMINATED);
+                    curl_mime_data(mimePart, part.value.data(), part.value.size());
                 }
             }
         }

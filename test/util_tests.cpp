@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <cstdint>
+#include <curl/curl.h>
+#include <iterator>
 #include <limits>
 #include <string>
 #include <string_view>
@@ -10,6 +13,7 @@
 #endif
 
 #include "cpr/cprtypes.h"
+#include "cpr/curlholder.h"
 #include "cpr/util.h"
 
 using namespace cpr;
@@ -31,10 +35,43 @@ TEST(UtilParseCookiesTests, BasicParseTest) {
         EXPECT_EQ(expectedCookie->IsIncludingSubdomains(), cookie->IsIncludingSubdomains());
         EXPECT_EQ(expectedCookie->GetPath(), cookie->GetPath());
         EXPECT_EQ(expectedCookie->IsHttpsOnly(), cookie->IsHttpsOnly());
+        EXPECT_FALSE(cookie->IsHttpOnly());
         EXPECT_EQ(expectedCookie->GetExpires(), cookie->GetExpires());
     }
     delete raw_cookies->next;
     delete raw_cookies;
+}
+
+TEST(UtilParseCookiesTests, ParsesCurlCookieList) {
+    CurlHolder holder;
+    const auto expires = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now() + std::chrono::hours{1});
+    const std::string secure_cookie = ".example.com\tTRUE\t/account\tTRUE\t" + std::to_string(expires) + "\tsecure\t";
+    ASSERT_EQ(CURLE_OK, curl_easy_setopt(holder.handle, CURLOPT_COOKIELIST, secure_cookie.c_str()));
+    ASSERT_EQ(CURLE_OK, curl_easy_setopt(holder.handle, CURLOPT_COOKIELIST, "#HttpOnly_example.com\tFALSE\t/\tFALSE\t0\tsession\tabc%2Fdef"));
+
+    curl_slist* raw_cookies = nullptr;
+    ASSERT_EQ(CURLE_OK, curl_easy_getinfo(holder.handle, CURLINFO_COOKIELIST, &raw_cookies));
+    Cookies cookies = util::parseCookies(raw_cookies);
+    curl_slist_free_all(raw_cookies);
+    ASSERT_EQ(2, std::distance(cookies.begin(), cookies.end()));
+
+    const Cookie& secure = cookies["secure"];
+    EXPECT_EQ(".example.com", secure.GetDomain());
+    EXPECT_TRUE(secure.IsIncludingSubdomains());
+    EXPECT_EQ("/account", secure.GetPath());
+    EXPECT_TRUE(secure.IsHttpsOnly());
+    EXPECT_FALSE(secure.IsHttpOnly());
+    EXPECT_EQ(std::chrono::system_clock::from_time_t(expires), secure.GetExpires());
+    EXPECT_TRUE(secure.GetValue().empty());
+
+    const Cookie& session = cookies["session"];
+    EXPECT_EQ("example.com", session.GetDomain());
+    EXPECT_FALSE(session.IsIncludingSubdomains());
+    EXPECT_EQ("/", session.GetPath());
+    EXPECT_FALSE(session.IsHttpsOnly());
+    EXPECT_TRUE(session.IsHttpOnly());
+    EXPECT_EQ(std::chrono::system_clock::from_time_t(0), session.GetExpires());
+    EXPECT_EQ("abc%2Fdef", session.GetValue());
 }
 
 TEST(UtilParseHeaderTests, BasicParseTest) {
@@ -160,6 +197,22 @@ TEST(UtilParseHeaderTests, NoReasonTest) {
     EXPECT_EQ(std::string{""}, reason);
     EXPECT_EQ(std::string{"nginx"}, header["Server"]);
     EXPECT_EQ(std::string{"application/json"}, header["Content-Type"]);
+}
+
+TEST(UtilParseHeaderTests, NoReasonAfterRedirectTest) {
+    std::string header_string{
+            "HTTP/1.1 301 Moved Permanently\r\n"
+            "Location: https://example.com/\r\n"
+            "\r\n"
+            "HTTP/2 200 \r\n"
+            "Server: nginx\r\n"
+            "\r\n"};
+    std::string status_line;
+    std::string reason;
+    Header header = util::parseHeader(header_string, &status_line, &reason);
+    EXPECT_EQ(std::string{"HTTP/2 200"}, status_line);
+    EXPECT_EQ(std::string{""}, reason);
+    EXPECT_EQ(std::string{"nginx"}, header["Server"]);
 }
 
 TEST(UtilUrlEncodeTests, UnicodeEncoderTest) {
