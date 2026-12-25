@@ -65,6 +65,7 @@ CurlHolder& CurlHolder::operator=(CurlHolder&& old) noexcept {
 util::SecureString CurlHolder::urlEncode(std::string_view s) const {
     assert(handle);
     // libcurl determines the length via strlen() in case it is 0, which would read past the end of the view.
+    // NOLINTNEXTLINE(readability-redundant-parentheses) Parentheses prevent expansion of the Windows max macro.
     if (s.empty() || s.size() > static_cast<size_t>((std::numeric_limits<int>::max)())) {
         return "";
     }
@@ -80,6 +81,7 @@ util::SecureString CurlHolder::urlEncode(std::string_view s) const {
 util::SecureString CurlHolder::urlDecode(std::string_view s) const {
     assert(handle);
     // libcurl determines the length via strlen() in case it is 0, which would read past the end of the view.
+    // NOLINTNEXTLINE(readability-redundant-parentheses) Parentheses prevent expansion of the Windows max macro.
     if (s.empty() || s.size() > static_cast<size_t>((std::numeric_limits<int>::max)())) {
         return "";
     }
