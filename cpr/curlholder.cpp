@@ -65,7 +65,7 @@ CurlHolder& CurlHolder::operator=(CurlHolder&& old) noexcept {
 util::SecureString CurlHolder::urlEncode(std::string_view s) const {
     assert(handle);
     // libcurl determines the length via strlen() in case it is 0, which would read past the end of the view.
-    if (s.empty() || s.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    if (s.empty() || s.size() > static_cast<size_t>((std::numeric_limits<int>::max)())) {
         return "";
     }
     char* output = curl_easy_escape(handle, s.data(), static_cast<int>(s.length()));
@@ -80,7 +80,7 @@ util::SecureString CurlHolder::urlEncode(std::string_view s) const {
 util::SecureString CurlHolder::urlDecode(std::string_view s) const {
     assert(handle);
     // libcurl determines the length via strlen() in case it is 0, which would read past the end of the view.
-    if (s.empty() || s.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
+    if (s.empty() || s.size() > static_cast<size_t>((std::numeric_limits<int>::max)())) {
         return "";
     }
     int output_length = -1;
