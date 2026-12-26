@@ -12,6 +12,7 @@
 #include <utility>
 #endif
 
+#include "cpr/callback.h"
 #include "cpr/filesystem.h"
 #include "cpr/util.h"
 #include <curl/curl.h>
@@ -487,6 +488,13 @@ EXPORT_CPR struct SslOptions {
     bool session_id_cache = true;
 #endif
 
+#if SUPPORT_CURLOPT_SSL_CTX_FUNCTION
+    /**
+     * Optional callback invoked before the TLS handshake.
+     **/
+    ssl::SslCtxCallback ssl_ctx_cb;
+#endif
+
     void SetOption(const ssl::CertFile& opt) {
         cert_file = opt.filename.string();
         cert_type = opt.GetCertType();
@@ -609,6 +617,13 @@ EXPORT_CPR struct SslOptions {
 #if SUPPORT_CURLOPT_SSL_CTX_FUNCTION
     void SetOption(const ssl::CaBuffer& opt) {
         ca_buffer = opt.buffer;
+    }
+
+    /**
+     * Sets the TLS context callback for this configuration.
+     **/
+    void SetOption(const ssl::SslCtxCallback& opt) {
+        ssl_ctx_cb = opt;
     }
 #endif
     void SetOption(const ssl::Crl& opt) {

@@ -1,6 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
+#include <memory>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -8,6 +11,7 @@
 #include "cpr/cprtypes.h"
 #include "cpr/filesystem.h"
 #include "cpr/ssl_options.h"
+#include <curl/curl.h>
 
 #include "httpsServer.hpp"
 
@@ -139,6 +143,52 @@ tiMSJ+k04KGjIL7734D+UwidjOSCQnbCVRPofIaDMwuan5IqP97pMnjAsbw/QukX
 }
 
 #if SUPPORT_CURLOPT_SSL_CTX_FUNCTION
+/**
+ * Verifies that a reused session applies, replaces and clears a TLS hook on subsequent requests.
+ **/
+TEST(SslTests, SslContextCallbackOnReusedSession) {
+    Session session;
+    session.SetUrl(Url{server->GetBaseUrl() + "/hello.html"});
+    session.SetTimeout(Timeout{5000});
+    const ssl::CaInfo ca{server->getBaseDirPath() + "certificates/ca-bundle.crt"};
+    session.SetSslOptions(Ssl(ca));
+    ASSERT_EQ(session.Get().status_code, 200);
+
+    int calls = 0;
+    const std::shared_ptr<CurlHolder> holder = session.GetCurlHolder();
+    session.SetSslOptions(Ssl(ca, ssl::SslCtxCallback{[&calls, &holder](const std::shared_ptr<CurlHolder>& current, void* context, intptr_t userdata) {
+                                                          EXPECT_EQ(current, holder);
+                                                          EXPECT_NE(context, nullptr);
+                                                          EXPECT_EQ(userdata, 42);
+                                                          ++calls;
+                                                          return CURLE_OK;
+                                                      },
+                                                      42}));
+    ASSERT_EQ(session.Get().status_code, 200);
+    ASSERT_EQ(session.Get().status_code, 200);
+    EXPECT_EQ(calls, 2);
+
+    session.SetSslOptions(Ssl(ca, ssl::SslCtxCallback{[](const std::shared_ptr<CurlHolder>&, void*, intptr_t) { return CURLE_SSL_CERTPROBLEM; }}));
+    EXPECT_EQ(session.Get().error.code, ErrorCode::SSL_CERTPROBLEM);
+
+    session.SetSslOptions(Ssl(ca, ssl::SslCtxCallback{[](const std::shared_ptr<CurlHolder>&, void*, intptr_t) -> CURLcode { throw std::runtime_error{"callback failed"}; }}));
+    EXPECT_EQ(session.Get().error.code, ErrorCode::ABORTED_BY_CALLBACK);
+
+    session.SetSslOptions(Ssl(ca));
+    EXPECT_EQ(session.Get().status_code, 200);
+    EXPECT_EQ(calls, 2);
+}
+
+/**
+ * Rejects ambiguous ownership of the TLS context hook.
+ **/
+TEST(SslTests, SslContextCallbackConflictsWithCaBuffer) {
+    Session session;
+    const ssl::SslCtxCallback callback{[](const std::shared_ptr<CurlHolder>&, void*, intptr_t) { return CURLE_OK; }};
+    const std::string ca_path = server->getBaseDirPath() + "certificates/ca-bundle.crt";
+    EXPECT_THROW(session.SetSslOptions(Ssl(ssl::CaBuffer{loadFileContent(ca_path)}, callback)), std::logic_error);
+}
+
 TEST(SslTests, LoadCertFromBufferTestSimpel) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
 
@@ -148,8 +198,11 @@ TEST(SslTests, LoadCertFromBufferTestSimpel) {
     std::string crtPath{baseDirPath + "certificates/"};
     std::string keyPath{baseDirPath + "keys/"};
     std::string certBuffer = loadFileContent(crtPath + "ca-bundle.crt");
-    SslOptions sslOpts = Ssl(ssl::CaBuffer{std::move(certBuffer)}, ssl::CertFile{crtPath + "client.crt"}, ssl::KeyFile{keyPath + "client.key"}, ssl::VerifyPeer{true}, ssl::VerifyHost{true}, ssl::VerifyStatus{false});
-    Response response = cpr::Get(url, sslOpts, Timeout{5000}, Verbose{});
+    Session session;
+    session.SetUrl(url);
+    session.SetTimeout(Timeout{5000});
+    session.SetSslOptions(Ssl(ssl::CaBuffer{std::move(certBuffer)}, ssl::CertFile{crtPath + "client.crt"}, ssl::KeyFile{keyPath + "client.key"}, ssl::VerifyPeer{true}, ssl::VerifyHost{true}, ssl::VerifyStatus{false}));
+    Response response = session.Get();
     std::string expected_text = "Hello world!";
     EXPECT_EQ(expected_text, response.text);
     EXPECT_EQ(url, response.url);
