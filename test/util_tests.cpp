@@ -1,9 +1,16 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <cstdint>
 #include <curl/curl.h>
 #include <iterator>
+#include <limits>
 #include <string>
+#include <string_view>
+
+#if defined(__linux__) && INTPTR_MAX > INT32_MAX
+#include <sys/mman.h>
+#endif
 
 #include "cpr/cprtypes.h"
 #include "cpr/curlholder.h"
@@ -235,6 +242,39 @@ TEST(UtilUrlDecodeTests, AsciiDecoderTest) {
     std::string expected = "Hello World!";
     EXPECT_EQ(result, expected);
 }
+
+TEST(UtilUrlEncodeTests, EmptyViewTest) {
+    const std::string_view input{"Hello World!"};
+    EXPECT_TRUE(util::urlEncode(input.substr(0, 0)).empty());
+    EXPECT_TRUE(util::urlEncode(std::string_view{}).empty());
+}
+
+TEST(UtilUrlDecodeTests, EmptyViewTest) {
+    const std::string_view input{"Hello%20World%21"};
+    EXPECT_TRUE(util::urlDecode(input.substr(0, 0)).empty());
+    EXPECT_TRUE(util::urlDecode(std::string_view{}).empty());
+}
+
+TEST(UtilUrlDecodeTests, NullByteTest) {
+    const std::string result{util::urlDecode("a%00b")};
+    const std::string expected{"a\0b", 3};
+    EXPECT_EQ(result, expected);
+}
+
+#if defined(__linux__) && INTPTR_MAX > INT32_MAX
+TEST(UtilUrlCodingTests, RejectInputLargerThanIntMax) {
+    const size_t length = static_cast<size_t>(std::numeric_limits<int>::max()) + 1;
+    void* memory = mmap(nullptr, length, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (memory == MAP_FAILED) {
+        GTEST_SKIP() << "Unable to reserve virtual memory for the oversized view";
+    }
+
+    const std::string_view input{static_cast<const char*>(memory), length};
+    EXPECT_TRUE(util::urlEncode(input).empty());
+    EXPECT_TRUE(util::urlDecode(input).empty());
+    EXPECT_EQ(0, munmap(memory, length));
+}
+#endif
 
 TEST(UtilIsTrueTests, TrueTest) {
     {
