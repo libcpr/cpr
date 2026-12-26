@@ -164,6 +164,132 @@ TEST(DownloadTests, GetDownloadFileLength) {
     EXPECT_EQ(strFileData, "this is a file content.");
 }
 
+class ProceedInterceptor : public cpr::Interceptor {
+  public:
+    cpr::Response intercept(cpr::Session& session) override {
+        return proceed(session);
+    }
+};
+
+class SetWriteCallbackInterceptor : public cpr::Interceptor {
+  public:
+    std::string received;
+
+    cpr::Response intercept(cpr::Session& session) override {
+        session.SetWriteCallback(cpr::WriteCallback{real_write_data, reinterpret_cast<intptr_t>(&received)});
+        return proceed(session);
+    }
+};
+
+std::string read_and_remove_file(const std::string& path) {
+    std::ifstream file{path, std::ios::binary};
+    std::string content{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+    file.close();
+    std::remove(path.c_str());
+    return content;
+}
+
+TEST(DownloadTests, GetAfterCallbackDownload) {
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    std::string downloaded;
+    session.Download(cpr::WriteCallback{real_write_data, (intptr_t) &downloaded});
+    EXPECT_EQ("this is a file content.", downloaded);
+
+    // The callback is only meant for the download
+    const cpr::Response response = session.Get();
+    EXPECT_EQ("this is a file content.", response.text);
+    EXPECT_EQ("this is a file content.", downloaded);
+}
+
+TEST(DownloadTests, SessionWriteCallbackAfterFileDownload) {
+    const std::string path{"cpr_session_write_callback_after_file_download.txt"};
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    std::string received;
+    session.SetWriteCallback(cpr::WriteCallback{real_write_data, (intptr_t) &received});
+    {
+        std::ofstream file{path, std::ios::binary};
+        session.Download(file);
+    }
+    EXPECT_EQ("", received);
+
+    // The stream does not exist any more, so this has to go to the callback of the session
+    session.Get();
+    EXPECT_EQ("this is a file content.", received);
+    EXPECT_EQ("this is a file content.", read_and_remove_file(path));
+}
+
+TEST(DownloadTests, LastResponseCallbackIsUsed) {
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    std::string received;
+    const cpr::WriteCallback write_callback{real_write_data, (intptr_t) &received};
+    const cpr::ServerSentEventCallback sse_callback{[](cpr::ServerSentEvent&& /*event*/, intptr_t /*userdata*/) { return true; }};
+
+    session.SetWriteCallback(write_callback);
+    session.SetServerSentEventCallback(sse_callback);
+    session.Get();
+    EXPECT_EQ("", received);
+
+    session.SetWriteCallback(write_callback);
+    session.Get();
+    EXPECT_EQ("this is a file content.", received);
+}
+
+TEST(DownloadTests, FileDownloadWithInterceptor) {
+    const std::string path{"cpr_file_download_with_interceptor.txt"};
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    session.AddInterceptor(std::make_shared<ProceedInterceptor>());
+    cpr::Response response;
+    {
+        std::ofstream file{path, std::ios::binary};
+        response = session.Download(file);
+    }
+    EXPECT_EQ("", response.text);
+    EXPECT_EQ("this is a file content.", read_and_remove_file(path));
+}
+
+TEST(DownloadTests, CallbackDownloadWithInterceptor) {
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    session.AddInterceptor(std::make_shared<ProceedInterceptor>());
+    std::string downloaded;
+    session.Download(cpr::WriteCallback{real_write_data, (intptr_t) &downloaded});
+    EXPECT_EQ("this is a file content.", downloaded);
+}
+
+TEST(DownloadTests, FileDownloadPreservesTargetWhenInterceptorSetsCallback) {
+    const std::string path{"cpr_interceptor_write_callback_download.txt"};
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    auto interceptor = std::make_shared<SetWriteCallbackInterceptor>();
+    session.AddInterceptor(interceptor);
+    {
+        std::ofstream file{path, std::ios::binary};
+        ASSERT_TRUE(file);
+        EXPECT_EQ(200, session.Download(file).status_code);
+    }
+    EXPECT_TRUE(interceptor->received.empty());
+    EXPECT_EQ("this is a file content.", read_and_remove_file(path));
+}
+
+TEST(DownloadTests, DownloadCallbackReleasesCapturedResources) {
+    cpr::Session session;
+    session.SetUrl(cpr::Url{server->GetBaseUrl() + "/get_download_file_length.html"});
+    auto data = std::make_shared<std::string>();
+    std::weak_ptr<std::string> lifetime = data;
+    const cpr::Response response = session.Download(cpr::WriteCallback{[data](std::string_view chunk, intptr_t) {
+        data->append(chunk);
+        return true;
+    }});
+    EXPECT_EQ(200, response.status_code);
+    EXPECT_EQ("this is a file content.", *data);
+    data.reset();
+    EXPECT_TRUE(lifetime.expired());
+}
+
 TEST(DownloadTests, GetDownloadFileLengthAfterMultipartGet) {
     cpr::Session session;
     session.SetMultipart(cpr::Multipart{{"x", "5"}});

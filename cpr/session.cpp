@@ -273,7 +273,15 @@ void Session::prepareCommon(bool head_request) {
         prepareBodyPayloadOrMultipart();
     }
 
-    if (!cbs_->writecb_.callback && !cbs_->ssecb_.callback) {
+    // Always set the target, since a previous download could have left its own one behind:
+    isDownload_ = false;
+    if (cbs_->writecb_.callback) {
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeUserFunction);
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEDATA, &cbs_->writecb_);
+    } else if (cbs_->ssecb_.callback) {
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeSSEFunction);
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEDATA, &cbs_->ssecb_);
+    } else {
         curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeFunction);
         curl_easy_setopt(curl_->handle, CURLOPT_WRITEDATA, &response_string_);
     }
@@ -288,6 +296,15 @@ void Session::prepareCommon(bool head_request) {
 void Session::prepareCommonDownload() {
     assert(curl_->handle);
     head_request_ = false;
+
+    isDownload_ = true;
+    if (download_file_) {
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeFileFunction);
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEDATA, download_file_);
+    } else {
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeUserFunction);
+        curl_easy_setopt(curl_->handle, CURLOPT_WRITEDATA, &cbs_->downloadcb_);
+    }
 
     // Everything else:
     prepareCommonShared();
@@ -360,12 +377,14 @@ void Session::SetHeaderCallback(const HeaderCallback& header) {
 void Session::SetWriteCallback(const WriteCallback& write) {
     curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeUserFunction);
     cbs_->writecb_ = write;
+    cbs_->ssecb_ = ServerSentEventCallback{}; // The last callback set receives the response
     curl_easy_setopt(curl_->handle, CURLOPT_WRITEDATA, &cbs_->writecb_);
 }
 
 void Session::SetServerSentEventCallback(const ServerSentEventCallback& sse) {
     curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeSSEFunction);
     cbs_->ssecb_ = sse;
+    cbs_->writecb_ = WriteCallback{}; // The last callback set receives the response
     curl_easy_setopt(curl_->handle, CURLOPT_WRITEDATA, &cbs_->ssecb_);
 }
 
@@ -818,7 +837,14 @@ Response Session::Delete() {
 
 Response Session::Download(const WriteCallback& write) {
     PrepareDownload(write);
-    return makeDownloadRequest();
+    try {
+        Response response = makeDownloadRequest();
+        cbs_->downloadcb_ = WriteCallback{};
+        return response;
+    } catch (...) {
+        cbs_->downloadcb_ = WriteCallback{};
+        throw;
+    }
 }
 
 Response Session::Download(std::ofstream& file) {
@@ -976,6 +1002,8 @@ void Session::PreparePut() {
 }
 
 void Session::PrepareDownload(std::ofstream& file) {
+    download_file_ = &file;
+    cbs_->downloadcb_ = WriteCallback{};
     curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 0L);
     curl_easy_setopt(curl_->handle, CURLOPT_HTTPGET, 1);
     curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeFileFunction);
@@ -986,11 +1014,15 @@ void Session::PrepareDownload(std::ofstream& file) {
 }
 
 void Session::PrepareDownload(const WriteCallback& write) {
+    download_file_ = nullptr;
     curl_easy_setopt(curl_->handle, CURLOPT_NOBODY, 0L);
     curl_easy_setopt(curl_->handle, CURLOPT_HTTPGET, 1);
     curl_easy_setopt(curl_->handle, CURLOPT_CUSTOMREQUEST, nullptr);
 
-    SetWriteCallback(write);
+    // Keep it separate from the callback set via SetWriteCallback(), since it is only valid for this download:
+    cbs_->downloadcb_ = write;
+    curl_easy_setopt(curl_->handle, CURLOPT_WRITEFUNCTION, cpr::util::writeUserFunction);
+    curl_easy_setopt(curl_->handle, CURLOPT_WRITEDATA, &cbs_->downloadcb_);
 
     prepareCommonDownload();
 }
@@ -1006,6 +1038,9 @@ Response Session::Complete(CURLcode curl_error) {
 }
 
 Response Session::CompleteDownload(CURLcode curl_error) {
+    if (isUsedInMultiPerform) {
+        cbs_->downloadcb_ = WriteCallback{};
+    }
     if (!cbs_->headercb_.callback) {
         curl_easy_setopt(curl_->handle, CURLOPT_HEADERFUNCTION, nullptr);
         curl_easy_setopt(curl_->handle, CURLOPT_HEADERDATA, 0);
@@ -1028,6 +1063,10 @@ void Session::AddInterceptor(const std::shared_ptr<Interceptor>& pinterceptor) {
 }
 
 Response Session::proceed() {
+    if (isDownload_) {
+        prepareCommonDownload();
+        return makeDownloadRequest();
+    }
     prepareCommon(head_request_);
     return makeRequest();
 }
