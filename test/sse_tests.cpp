@@ -178,6 +178,21 @@ TEST(SSETests, SSEParserIgnoreEmptyDataTest) {
     ASSERT_EQ(events.size(), 0);
 }
 
+TEST(SSETests, SSEParserEmptyDataFieldTest) {
+    ServerSentEventParser parser;
+    std::vector<ServerSentEvent> events;
+
+    // Each data field appends its value and a newline, only the last newline is removed
+    parser.parse("data:\n\ndata\ndata: Second line\n\n", [&events](ServerSentEvent&& event) {
+        events.push_back(std::move(event));
+        return true;
+    });
+
+    ASSERT_EQ(events.size(), 2);
+    EXPECT_EQ(events[0].data, "");
+    EXPECT_EQ(events[1].data, "\nSecond line");
+}
+
 TEST(SSETests, SSEParserChunkedDataTest) {
     ServerSentEventParser parser;
     std::vector<ServerSentEvent> events;

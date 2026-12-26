@@ -73,11 +73,9 @@ bool ServerSentEventParser::processLine(const std::string& line, const std::func
     if (field == "event") {
         current_event_.event = value;
     } else if (field == "data") {
-        // Multiple data fields are concatenated with newlines
-        if (!current_event_.data.empty()) {
-            current_event_.data += '\n';
-        }
+        // Each data field appends its value and a newline. dispatchEvent() removes the last one.
         current_event_.data += value;
+        current_event_.data += '\n';
     } else if (field == "id") {
         // Only set id if the value doesn't contain null character
         if (value.find('\0') == std::string::npos) {
@@ -105,6 +103,7 @@ bool ServerSentEventParser::dispatchEvent(const std::function<bool(ServerSentEve
         current_event_ = ServerSentEvent();
         return true;
     }
+    current_event_.data.pop_back();
 
     // Invoke callback with the current event
     const bool continue_parsing = callback(std::move(current_event_));
