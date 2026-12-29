@@ -113,6 +113,9 @@ Header parseHeader(const std::string& headers, std::string* status_line, std::st
                 }
             }
             header.clear();
+            // The status line is not a header field, even if the reason
+            // phrase contains a colon.
+            continue;
         }
 
         if (!line.empty()) {
