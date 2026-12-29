@@ -215,6 +215,23 @@ TEST(UtilParseHeaderTests, NoReasonAfterRedirectTest) {
     EXPECT_EQ(std::string{"nginx"}, header["Server"]);
 }
 
+/**
+ * A colon in the reason phrase must not turn the status line into a header.
+ **/
+TEST(UtilParseHeaderTests, StatusLineReasonWithColonTest) {
+    std::string header_string{
+            "HTTP/1.1 599 Weird: Reason\r\n"
+            "Server: nginx\r\n"
+            "\r\n"};
+    std::string status_line;
+    std::string reason;
+    Header header = util::parseHeader(header_string, &status_line, &reason);
+    EXPECT_EQ(std::string{"HTTP/1.1 599 Weird: Reason"}, status_line);
+    EXPECT_EQ(std::string{"Weird: Reason"}, reason);
+    EXPECT_EQ(std::string{"nginx"}, header["Server"]);
+    EXPECT_EQ(1, header.size());
+}
+
 TEST(UtilUrlEncodeTests, UnicodeEncoderTest) {
     std::string input = "一二三";
     std::string result{util::urlEncode(input)};
