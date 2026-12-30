@@ -16,6 +16,7 @@
 #endif
 
 #include "cpr/accept_encoding.h"
+#include "cpr/async.h"
 #include "cpr/async_wrapper.h"
 #include "cpr/auth.h"
 #include "cpr/bearer.h"
@@ -53,7 +54,7 @@
 
 namespace cpr {
 
-EXPORT_CPR using AsyncResponse = AsyncWrapper<Response>;
+EXPORT_CPR using AsyncResponse = AsyncWrapper<Response, true>;
 EXPORT_CPR using Content = std::variant<std::monostate, cpr::Payload, cpr::Body, cpr::BodyView, cpr::Multipart>;
 
 EXPORT_CPR class Interceptor;
@@ -327,6 +328,24 @@ EXPORT_CPR class Session : public std::enable_shared_from_this<Session> {
     bool sslNoRevoke_{false};
 #endif
 
+    /**
+     * Routes libcurl's progress calls through the cancellation callback, which forwards them to the user's ProgressCallback.
+     **/
+    void installCancellationCallback();
+    /**
+     * Performs request, aborting it once cancellation_state is true. Later requests of this session are not affected.
+     **/
+    Response performCancellable(std::shared_ptr<std::atomic_bool> cancellation_state, const std::function<Response(Session&)>& request);
+    /**
+     * Performs request on the global thread pool.
+     **/
+    template <typename Request>
+    AsyncResponse submitRequest(Request request);
+    /**
+     * Performs request on the global thread pool and passes the response to then, also if the request got cancelled.
+     **/
+    template <typename Then>
+    auto submitRequestWithCallback(Response (Session::*request)(), Then then);
     Response makeDownloadRequest();
     Response makeRequest();
     Response proceed();
@@ -365,38 +384,43 @@ EXPORT_CPR class Session : public std::enable_shared_from_this<Session> {
 };
 
 template <typename Then>
+auto Session::submitRequestWithCallback(Response (Session::*request)(), Then then) {
+    return priv::submit_cancellable([shared_this = GetSharedPtrFromThis(), request](const std::shared_ptr<std::atomic_bool>& cancellation_state, Then then_inner) { return then_inner(shared_this->performCancellable(cancellation_state, request)); }, std::move(then));
+}
+
+template <typename Then>
 auto Session::GetCallback(Then then) {
-    return async([shared_this = GetSharedPtrFromThis()](Then then_inner) { return then_inner(shared_this->Get()); }, std::move(then));
+    return submitRequestWithCallback(&Session::Get, std::move(then));
 }
 
 template <typename Then>
 auto Session::PostCallback(Then then) {
-    return async([shared_this = GetSharedPtrFromThis()](Then then_inner) { return then_inner(shared_this->Post()); }, std::move(then));
+    return submitRequestWithCallback(&Session::Post, std::move(then));
 }
 
 template <typename Then>
 auto Session::PutCallback(Then then) {
-    return async([shared_this = GetSharedPtrFromThis()](Then then_inner) { return then_inner(shared_this->Put()); }, std::move(then));
+    return submitRequestWithCallback(&Session::Put, std::move(then));
 }
 
 template <typename Then>
 auto Session::HeadCallback(Then then) {
-    return async([shared_this = GetSharedPtrFromThis()](Then then_inner) { return then_inner(shared_this->Head()); }, std::move(then));
+    return submitRequestWithCallback(&Session::Head, std::move(then));
 }
 
 template <typename Then>
 auto Session::DeleteCallback(Then then) {
-    return async([shared_this = GetSharedPtrFromThis()](Then then_inner) { return then_inner(shared_this->Delete()); }, std::move(then));
+    return submitRequestWithCallback(&Session::Delete, std::move(then));
 }
 
 template <typename Then>
 auto Session::OptionsCallback(Then then) {
-    return async([shared_this = GetSharedPtrFromThis()](Then then_inner) { return then_inner(shared_this->Options()); }, std::move(then));
+    return submitRequestWithCallback(&Session::Options, std::move(then));
 }
 
 template <typename Then>
 auto Session::PatchCallback(Then then) {
-    return async([shared_this = GetSharedPtrFromThis()](Then then_inner) { return then_inner(shared_this->Patch()); }, std::move(then));
+    return submitRequestWithCallback(&Session::Patch, std::move(then));
 }
 
 } // namespace cpr

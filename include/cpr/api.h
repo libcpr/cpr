@@ -23,7 +23,7 @@
 
 namespace cpr {
 
-EXPORT_CPR using AsyncResponse = AsyncWrapper<Response>;
+EXPORT_CPR using AsyncResponse = AsyncWrapper<Response, true>;
 
 /** HTTP methods supported by Request() and RequestAsync(), selected at compile time. */
 EXPORT_CPR enum class HTTPMethod {
@@ -100,6 +100,60 @@ void setup_multiperform(MultiPerform& multiperform, Ts&&... ts) {
 
 using session_action_t = cpr::Response (cpr::Session::*)();
 
+/**
+ * Returns the session action performing a request with the given method.
+ **/
+template <HTTPMethod method>
+constexpr session_action_t session_action() {
+    if constexpr (method == HTTPMethod::kGet) {
+        return &Session::Get;
+    } else if constexpr (method == HTTPMethod::kPost) {
+        return &Session::Post;
+    } else if constexpr (method == HTTPMethod::kPut) {
+        return &Session::Put;
+    } else if constexpr (method == HTTPMethod::kDelete) {
+        return &Session::Delete;
+    } else if constexpr (method == HTTPMethod::kPatch) {
+        return &Session::Patch;
+    } else if constexpr (method == HTTPMethod::kHead) {
+        return &Session::Head;
+    } else if constexpr (method == HTTPMethod::kOptions) {
+        return &Session::Options;
+    } else {
+        static_assert(method == HTTPMethod::kGet, "Unsupported HTTP method");
+    }
+}
+
+/**
+ * Performs action on a new session, aborting it once cancellation_state is true.
+ **/
+template <typename Action, typename... Ts>
+Response perform_cancellable(const std::shared_ptr<std::atomic_bool>& cancellation_state, const Action& action, Ts&&... ts) {
+    if (cancellation_state->load()) {
+        return make_cancelled_response();
+    }
+    Session session;
+    session.SetCancellationParam(cancellation_state);
+    set_option(session, std::forward<Ts>(ts)...);
+    return std::invoke(action, session);
+}
+
+/**
+ * Performs SessionAction with the given options on the global thread pool.
+ **/
+template <session_action_t SessionAction, typename... Ts>
+AsyncResponse submit_request(Ts... ts) {
+    return submit_cancellable([](const std::shared_ptr<std::atomic_bool>& cancellation_state, Ts... ts_inner) { return perform_cancellable(cancellation_state, SessionAction, std::move(ts_inner)...); }, std::move(ts)...);
+}
+
+/**
+ * Performs SessionAction with the given options on the global thread pool and passes the response to then, also if the request got cancelled.
+ **/
+template <session_action_t SessionAction, typename Then, typename... Ts>
+auto submit_request_with_callback(Then then, Ts... ts) {
+    return submit_cancellable([](const std::shared_ptr<std::atomic_bool>& cancellation_state, Then then_inner, Ts... ts_inner) { return then_inner(perform_cancellable(cancellation_state, SessionAction, std::move(ts_inner)...)); }, std::move(then), std::move(ts)...);
+}
+
 template <session_action_t SessionAction, typename T>
 void setup_multiasync(std::vector<AsyncWrapper<Response, true>>& responses, T&& parameters) {
     std::shared_ptr<std::atomic_bool> cancellation_state = std::make_shared<std::atomic_bool>(false);
@@ -136,16 +190,7 @@ EXPORT_CPR template <HTTPMethod method, typename... Ts>
 Response Request(Ts&&... ts) {
     cpr::Session session;
     cpr::priv::set_option(session, std::forward<Ts>(ts)...);
-    return std::invoke([](Session& s) {
-        if constexpr (method == HTTPMethod::kGet) return s.Get();
-        else if constexpr (method == HTTPMethod::kPost) return s.Post();
-        else if constexpr (method == HTTPMethod::kPut) return s.Put();
-        else if constexpr (method == HTTPMethod::kDelete) return s.Delete();
-        else if constexpr (method == HTTPMethod::kPatch) return s.Patch();
-        else if constexpr (method == HTTPMethod::kHead) return s.Head();
-        else if constexpr (method == HTTPMethod::kOptions) return s.Options();
-        else static_assert(method == HTTPMethod::kGet, "Unsupported HTTP method");
-    }, session);
+    return std::invoke(priv::session_action<method>(), session);
 }
 
 /**
@@ -157,7 +202,7 @@ Response Request(Ts&&... ts) {
  */
 EXPORT_CPR template <HTTPMethod method, typename... Ts>
 AsyncResponse RequestAsync(Ts... ts) {
-    return cpr::async([](Ts... ts_inner) { return Request<method>(std::move(ts_inner)...); }, std::move(ts)...);
+    return priv::submit_request<priv::session_action<method>()>(std::move(ts)...);
 }
 
 // Get methods
@@ -171,14 +216,14 @@ Response Get(Ts&&... ts) {
 // Get async methods
 EXPORT_CPR template <typename... Ts>
 AsyncResponse GetAsync(Ts... ts) {
-    return cpr::async([](Ts... ts_inner) { return Get(std::move(ts_inner)...); }, std::move(ts)...);
+    return priv::submit_request<&Session::Get>(std::move(ts)...);
 }
 
 // Get callback methods
 EXPORT_CPR template <typename Then, typename... Ts>
 // NOLINTNEXTLINE(fuchsia-trailing-return)
 auto GetCallback(Then then, Ts... ts) {
-    return cpr::async<true>([](Then then_inner, Ts... ts_inner) { return then_inner(Get(std::move(ts_inner)...)); }, std::move(then), std::move(ts)...);
+    return priv::submit_request_with_callback<&Session::Get>(std::move(then), std::move(ts)...);
 }
 
 // Post methods
@@ -192,14 +237,14 @@ Response Post(Ts&&... ts) {
 // Post async methods
 EXPORT_CPR template <typename... Ts>
 AsyncResponse PostAsync(Ts... ts) {
-    return cpr::async([](Ts... ts_inner) { return Post(std::move(ts_inner)...); }, std::move(ts)...);
+    return priv::submit_request<&Session::Post>(std::move(ts)...);
 }
 
 // Post callback methods
 EXPORT_CPR template <typename Then, typename... Ts>
 // NOLINTNEXTLINE(fuchsia-trailing-return)
 auto PostCallback(Then then, Ts... ts) {
-    return cpr::async<true>([](Then then_inner, Ts... ts_inner) { return then_inner(Post(std::move(ts_inner)...)); }, std::move(then), std::move(ts)...);
+    return priv::submit_request_with_callback<&Session::Post>(std::move(then), std::move(ts)...);
 }
 
 // Put methods
@@ -213,14 +258,14 @@ Response Put(Ts&&... ts) {
 // Put async methods
 EXPORT_CPR template <typename... Ts>
 AsyncResponse PutAsync(Ts... ts) {
-    return cpr::async([](Ts... ts_inner) { return Put(std::move(ts_inner)...); }, std::move(ts)...);
+    return priv::submit_request<&Session::Put>(std::move(ts)...);
 }
 
 // Put callback methods
 EXPORT_CPR template <typename Then, typename... Ts>
 // NOLINTNEXTLINE(fuchsia-trailing-return)
 auto PutCallback(Then then, Ts... ts) {
-    return cpr::async<true>([](Then then_inner, Ts... ts_inner) { return then_inner(Put(std::move(ts_inner)...)); }, std::move(then), std::move(ts)...);
+    return priv::submit_request_with_callback<&Session::Put>(std::move(then), std::move(ts)...);
 }
 
 // Head methods
@@ -234,14 +279,14 @@ Response Head(Ts&&... ts) {
 // Head async methods
 EXPORT_CPR template <typename... Ts>
 AsyncResponse HeadAsync(Ts... ts) {
-    return cpr::async([](Ts... ts_inner) { return Head(std::move(ts_inner)...); }, std::move(ts)...);
+    return priv::submit_request<&Session::Head>(std::move(ts)...);
 }
 
 // Head callback methods
 EXPORT_CPR template <typename Then, typename... Ts>
 // NOLINTNEXTLINE(fuchsia-trailing-return)
 auto HeadCallback(Then then, Ts... ts) {
-    return cpr::async<true>([](Then then_inner, Ts... ts_inner) { return then_inner(Head(std::move(ts_inner)...)); }, std::move(then), std::move(ts)...);
+    return priv::submit_request_with_callback<&Session::Head>(std::move(then), std::move(ts)...);
 }
 
 // Delete methods
@@ -255,14 +300,14 @@ Response Delete(Ts&&... ts) {
 // Delete async methods
 EXPORT_CPR template <typename... Ts>
 AsyncResponse DeleteAsync(Ts... ts) {
-    return cpr::async([](Ts... ts_inner) { return Delete(std::move(ts_inner)...); }, std::move(ts)...);
+    return priv::submit_request<&Session::Delete>(std::move(ts)...);
 }
 
 // Delete callback methods
 EXPORT_CPR template <typename Then, typename... Ts>
 // NOLINTNEXTLINE(fuchsia-trailing-return)
 auto DeleteCallback(Then then, Ts... ts) {
-    return cpr::async<true>([](Then then_inner, Ts... ts_inner) { return then_inner(Delete(std::move(ts_inner)...)); }, std::move(then), std::move(ts)...);
+    return priv::submit_request_with_callback<&Session::Delete>(std::move(then), std::move(ts)...);
 }
 
 // Options methods
@@ -276,14 +321,14 @@ Response Options(Ts&&... ts) {
 // Options async methods
 EXPORT_CPR template <typename... Ts>
 AsyncResponse OptionsAsync(Ts... ts) {
-    return cpr::async([](Ts... ts_inner) { return Options(std::move(ts_inner)...); }, std::move(ts)...);
+    return priv::submit_request<&Session::Options>(std::move(ts)...);
 }
 
 // Options callback methods
 EXPORT_CPR template <typename Then, typename... Ts>
 // NOLINTNEXTLINE(fuchsia-trailing-return)
 auto OptionsCallback(Then then, Ts... ts) {
-    return cpr::async<true>([](Then then_inner, Ts... ts_inner) { return then_inner(Options(std::move(ts_inner)...)); }, std::move(then), std::move(ts)...);
+    return priv::submit_request_with_callback<&Session::Options>(std::move(then), std::move(ts)...);
 }
 
 // Patch methods
@@ -297,14 +342,14 @@ Response Patch(Ts&&... ts) {
 // Patch async methods
 EXPORT_CPR template <typename... Ts>
 AsyncResponse PatchAsync(Ts... ts) {
-    return cpr::async([](Ts... ts_inner) { return Patch(std::move(ts_inner)...); }, std::move(ts)...);
+    return priv::submit_request<&Session::Patch>(std::move(ts)...);
 }
 
 // Patch callback methods
 EXPORT_CPR template <typename Then, typename... Ts>
 // NOLINTNEXTLINE(fuchsia-trailing-return)
 auto PatchCallback(Then then, Ts... ts) {
-    return cpr::async<true>([](Then then_inner, Ts... ts_inner) { return then_inner(Patch(std::move(ts_inner)...)); }, std::move(then), std::move(ts)...);
+    return priv::submit_request_with_callback<&Session::Patch>(std::move(then), std::move(ts)...);
 }
 
 // Download methods
@@ -318,13 +363,18 @@ Response Download(std::ofstream& file, Ts&&... ts) {
 // Download async method
 EXPORT_CPR template <typename... Ts>
 AsyncResponse DownloadAsync(fs::path local_path, Ts... ts) {
-    return AsyncWrapper{std::async(
+    std::shared_ptr<std::atomic_bool> cancellation_state = std::make_shared<std::atomic_bool>(false);
+    std::future<Response> future = std::async(
             std::launch::async,
-            [](fs::path local_path_, Ts... ts_) {
-                std::ofstream f(local_path_.c_str());
-                return Download(f, std::move(ts_)...);
+            [cancellation_state](fs::path local_path_, Ts... ts_) {
+                const auto download = [&local_path_](Session& session) {
+                    std::ofstream f(local_path_.c_str());
+                    return session.Download(f);
+                };
+                return priv::perform_cancellable(cancellation_state, download, std::move(ts_)...);
             },
-            std::move(local_path), std::move(ts)...)};
+            std::move(local_path), std::move(ts)...);
+    return AsyncResponse{std::move(future), std::move(cancellation_state), false};
 }
 
 // Download with user callback

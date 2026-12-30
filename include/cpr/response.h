@@ -62,6 +62,19 @@ EXPORT_CPR class Response {
     Response& operator=(Response&& old) noexcept = default;
     Response& operator=(const Response& other) = default;
 };
+
+namespace priv {
+
+/**
+ * Creates the response of a request that got cancelled before it was sent. Its error is the one of a request cancelled in transit.
+ **/
+inline Response make_cancelled_response() {
+    Response response;
+    response.error.code = ErrorCode::ABORTED_BY_CALLBACK;
+    return response;
+}
+
+} // namespace priv
 } // namespace cpr
 
 #endif

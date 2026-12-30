@@ -89,17 +89,37 @@ template <typename T>
 class AsyncWrapper<T, true> : public AsyncWrapper<T, false> {
   private:
     using base = AsyncWrapper<T, false>;
+    // Shared with the operation that observes it. Empty if there is nothing to cancel.
     std::shared_ptr<std::atomic_bool> is_cancelled;
+    bool cancel_on_destruction{true};
 
     void throw_if_cancelled(const char* error) const {
-        if (is_cancelled->load()) {
+        if (IsCancelled()) {
             throw std::logic_error{error};
         }
     }
 
   public:
     // Constructors
-    AsyncWrapper(std::future<T>&& f, std::shared_ptr<std::atomic_bool>&& cancelledState) : base{std::move(f)}, is_cancelled{std::move(cancelledState)} {}
+    AsyncWrapper() = default;
+
+    /**
+     * Wraps a future whose operation can not be cancelled. Cancel() returns CancellationResult::invalid_operation.
+     **/
+    explicit AsyncWrapper(std::future<T>&& f) : base{std::move(f)} {}
+
+    /**
+     * Takes over a wrapper without cancellation support, e.g. the result of cpr::async().
+     * Cancel() returns CancellationResult::invalid_operation.
+     **/
+    // NOLINTNEXTLINE(google-explicit-constructor, hicpp-explicit-conversions) Such a wrapper has to stay assignable to a cpr::AsyncResponse.
+    AsyncWrapper(AsyncWrapper<T, false>&& other) noexcept : base{std::move(other)} {}
+
+    /**
+     * Wraps a future whose operation stops once cancelledState is true.
+     * @param cancelOnDestruction Whether destroying the wrapper cancels the operation as well.
+     **/
+    AsyncWrapper(std::future<T>&& f, std::shared_ptr<std::atomic_bool>&& cancelledState, bool cancelOnDestruction = true) : base{std::move(f)}, is_cancelled{std::move(cancelledState)}, cancel_on_destruction{cancelOnDestruction} {}
 
     // Copy Semantics
     AsyncWrapper(const AsyncWrapper&) = delete;
@@ -111,7 +131,7 @@ class AsyncWrapper<T, true> : public AsyncWrapper<T, false> {
 
     // Destructor
     ~AsyncWrapper() {
-        if (is_cancelled) {
+        if (is_cancelled && cancel_on_destruction) {
             is_cancelled->store(true);
         }
     }
@@ -122,7 +142,7 @@ class AsyncWrapper<T, true> : public AsyncWrapper<T, false> {
     }
 
     [[nodiscard]] bool valid() const noexcept {
-        return !is_cancelled->load() && base::future.valid();
+        return !IsCancelled() && base::future.valid();
     }
 
     void wait() const {
@@ -143,8 +163,13 @@ class AsyncWrapper<T, true> : public AsyncWrapper<T, false> {
     }
 
     // Cancellation-related methods
+
+    /**
+     * Requests cancellation without waiting for the operation to stop, so it may still use objects it borrowed.
+     * To wait for its end, move this wrapper into an AsyncWrapper<T, false> and call wait() or get() on that one.
+     **/
     CancellationResult Cancel() {
-        if (!base::future.valid() || is_cancelled->load()) {
+        if (!is_cancelled || !base::future.valid() || is_cancelled->load()) {
             return CancellationResult::invalid_operation;
         }
         is_cancelled->store(true);
@@ -152,7 +177,7 @@ class AsyncWrapper<T, true> : public AsyncWrapper<T, false> {
     }
 
     [[nodiscard]] bool IsCancelled() const {
-        return is_cancelled->load();
+        return is_cancelled && is_cancelled->load();
     }
 };
 

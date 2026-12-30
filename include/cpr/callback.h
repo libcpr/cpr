@@ -121,8 +121,19 @@ EXPORT_CPR class CancellationCallback {
 
     void SetProgressCallback(ProgressCallback& u_cb);
 
+    /**
+     * Sets the state that cancels every request of the session.
+     **/
+    void SetCancellationState(std::shared_ptr<std::atomic_bool> cs);
+
+    /**
+     * Sets the state that cancels only the current request. Pass nullptr once the request is done.
+     **/
+    void SetRequestCancellationState(std::shared_ptr<std::atomic_bool> cs);
+
   private:
     std::shared_ptr<std::atomic_bool> cancellation_state{nullptr};
+    std::shared_ptr<std::atomic_bool> request_cancellation_state{nullptr};
     std::optional<std::reference_wrapper<ProgressCallback>> user_cb;
 };
 
