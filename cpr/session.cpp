@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -955,41 +956,63 @@ std::shared_ptr<Session> Session::GetSharedPtrFromThis() {
     }
 }
 
+Response Session::performCancellable(std::shared_ptr<std::atomic_bool> cancellation_state, const std::function<Response(Session&)>& request) {
+    if (cancellation_state->load()) {
+        return priv::make_cancelled_response();
+    }
+
+    // Resets the state even if the request throws
+    struct CancellationScope {
+        CancellationCallback& callback;
+        ~CancellationScope() {
+            callback.SetRequestCancellationState(nullptr);
+        }
+    };
+    installCancellationCallback();
+    const CancellationScope scope{cbs_->cancellationcb_};
+    scope.callback.SetRequestCancellationState(std::move(cancellation_state));
+    return request(*this);
+}
+
+template <typename Request>
+AsyncResponse Session::submitRequest(Request request) {
+    return priv::submit_cancellable([shared_this = GetSharedPtrFromThis(), request = std::move(request)](const std::shared_ptr<std::atomic_bool>& cancellation_state) { return shared_this->performCancellable(cancellation_state, request); });
+}
+
 AsyncResponse Session::GetAsync() {
-    const auto shared_this = shared_from_this();
-    return async([shared_this] { return shared_this->Get(); });
+    return submitRequest(&Session::Get);
 }
 
 AsyncResponse Session::DeleteAsync() {
-    return async([shared_this = GetSharedPtrFromThis()] { return shared_this->Delete(); });
+    return submitRequest(&Session::Delete);
 }
 
 AsyncResponse Session::DownloadAsync(const WriteCallback& write) {
-    return async([shared_this = GetSharedPtrFromThis(), write] { return shared_this->Download(write); });
+    return submitRequest([write](Session& session) { return session.Download(write); });
 }
 
 AsyncResponse Session::DownloadAsync(std::ofstream& file) {
-    return async([shared_this = GetSharedPtrFromThis(), &file] { return shared_this->Download(file); });
+    return submitRequest([&file](Session& session) { return session.Download(file); });
 }
 
 AsyncResponse Session::HeadAsync() {
-    return async([shared_this = GetSharedPtrFromThis()] { return shared_this->Head(); });
+    return submitRequest(&Session::Head);
 }
 
 AsyncResponse Session::OptionsAsync() {
-    return async([shared_this = GetSharedPtrFromThis()] { return shared_this->Options(); });
+    return submitRequest(&Session::Options);
 }
 
 AsyncResponse Session::PatchAsync() {
-    return async([shared_this = GetSharedPtrFromThis()] { return shared_this->Patch(); });
+    return submitRequest(&Session::Patch);
 }
 
 AsyncResponse Session::PostAsync() {
-    return async([shared_this = GetSharedPtrFromThis()] { return shared_this->Post(); });
+    return submitRequest(&Session::Post);
 }
 
 AsyncResponse Session::PutAsync() {
-    return async([shared_this = GetSharedPtrFromThis()] { return shared_this->Put(); });
+    return submitRequest(&Session::Put);
 }
 
 std::shared_ptr<CurlHolder> Session::GetCurlHolder() {
@@ -1300,7 +1323,15 @@ void Session::SetOption(const ConnectionPool& pool) { SetConnectionPool(pool); }
 // clang-format on
 
 void Session::SetCancellationParam(std::shared_ptr<std::atomic_bool> param) {
-    cbs_->cancellationcb_ = CancellationCallback{std::move(param)};
+    cbs_->cancellationcb_.SetCancellationState(std::move(param));
+    installCancellationCallback();
+}
+
+void Session::installCancellationCallback() {
+    if (isCancellable) {
+        return;
+    }
+    cbs_->cancellationcb_.SetProgressCallback(cbs_->progresscb_);
     isCancellable = true;
 #if LIBCURL_VERSION_NUM < 0x072000 // 7.32.0
     curl_easy_setopt(curl_->handle, CURLOPT_PROGRESSFUNCTION, cpr::util::progressUserFunction<CancellationCallback>);

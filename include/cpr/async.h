@@ -67,6 +67,22 @@ auto async(Fn&& fn, Args&&... args) {
     }
 }
 
+namespace priv {
+
+/**
+ * Submits fn to GlobalThreadPool, passing it a cancellation state followed by args.
+ * fn has to stop once the state is true. Cancel() of the returned wrapper sets it.
+ * Dropping the wrapper does not cancel fn, so fire and forget works.
+ **/
+template <class Fn, class... Args>
+auto submit_cancellable(Fn fn, Args... args) {
+    std::shared_ptr<std::atomic_bool> cancellation_state = std::make_shared<std::atomic_bool>(false);
+    std::future future = GlobalThreadPool::GetInstance()->Submit([fn = std::move(fn), cancellation_state](Args... args_inner) { return fn(cancellation_state, std::move(args_inner)...); }, std::move(args)...);
+    return AsyncWrapper<decltype(future.get()), true>{std::move(future), std::move(cancellation_state), false};
+}
+
+} // namespace priv
+
 /** Controls worker limits and final shutdown of the process-wide asynchronous request pool. */
 EXPORT_CPR class async {
   public:

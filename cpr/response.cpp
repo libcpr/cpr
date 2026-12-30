@@ -54,7 +54,10 @@ Response::Response(std::shared_ptr<CurlHolder> curl, std::string&& p_text, std::
 }
 
 std::vector<CertInfo> Response::GetCertInfos() const {
-    assert(curl_);
+    if (!curl_) {
+        // The request was never sent, e.g. since it got cancelled while it was queued
+        return {};
+    }
     assert(curl_->handle);
     const curl_certinfo* ci{nullptr};
     curl_easy_getinfo(curl_->handle, CURLINFO_CERTINFO, &ci);
