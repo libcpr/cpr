@@ -88,7 +88,8 @@ bool ServerSentEventParser::processLine(const std::string& line, const std::func
         const char* begin = sv.data();
         const char* end = begin + sv.size(); // NOLINT (cppcoreguidelines-pro-bounds-pointer-arithmetic) Required here since Windows and Clang/GCC have different std::string_view iterator implementations
         auto [ptr, ec] = std::from_chars(begin, end, retry_value);
-        if (ec == std::errc()) {
+        // The field is only valid if the whole value consists of ASCII digits. Ignore it otherwise, as required by the spec.
+        if (ec == std::errc() && ptr == end) {
             current_event_.retry = retry_value;
         }
     }

@@ -98,6 +98,34 @@ TEST(SSETests, SSEParserWithRetryTest) {
     EXPECT_EQ(events[0].retry.value(), 5000);
 }
 
+/**
+ * A retry field is only valid if its value consists solely of ASCII digits.
+ * Values with a numeric prefix, like "10ms", have to be ignored instead of being truncated.
+ **/
+TEST(SSETests, SSEParserIgnoreNonDigitRetryTest) {
+    ServerSentEventParser parser;
+    std::vector<ServerSentEvent> events;
+
+    // Only values consisting solely of ASCII digits are valid, everything else has to be ignored.
+    std::string sse_data =
+            "retry: 10ms\ndata: Unit suffix\n\n"
+            "retry: 1.5\ndata: Fraction\n\n"
+            "retry: 3000 \ndata: Trailing space\n\n"
+            "retry: 2000\ndata: Valid\n\n";
+
+    parser.parse(sse_data, [&events](ServerSentEvent&& event) {
+        events.push_back(std::move(event));
+        return true;
+    });
+
+    ASSERT_EQ(events.size(), 4);
+    EXPECT_FALSE(events[0].retry.has_value());
+    EXPECT_FALSE(events[1].retry.has_value());
+    EXPECT_FALSE(events[2].retry.has_value());
+    ASSERT_TRUE(events[3].retry.has_value());
+    EXPECT_EQ(events[3].retry.value(), 2000);
+}
+
 TEST(SSETests, SSEParserCompleteEventTest) {
     ServerSentEventParser parser;
     std::vector<ServerSentEvent> events;
